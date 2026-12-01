@@ -10,6 +10,8 @@ AppMetrica is a one-stop marketing platform for install attribution, app analyti
 
 ### Swift Package Manager
 
+Starting with version 7.1.0, we no longer publish the AppMetrica SDK to the public CocoaPods Trunk. Use Swift Package Manager to install these versions.
+
 #### Through Xcode:
 
 1. Go to **File** > **Add Package Dependency**.
@@ -44,40 +46,11 @@ dependencies: [
 )
 ```
 
-### CocoaPods
-
-1. If you haven't set up CocoaPods, run `pod init` in your project directory.
-2. In your Podfile, add AppMetrica dependencies:
-
-```ruby
-target 'YourAppName' do
-    # For all analytics features, add this umbrella module:
-    pod 'AppMetricaAnalytics', '~> 7.0.0'
-
-    # If you need specific integration, skip 'AppMetricaAnalytics' and add specific modules:
-    pod 'AppMetricaCore', '~> 7.0.0'
-    # Add other modules like 'AppMetricaCrashes', 'AppMetricaWebKit' or 'AppMetricaAdSupport' if needed.
-    # To report product acquisition funnel events, add:
-    pod 'AppMetricaProductFlow', '~> 7.0.0'
-end
-```
-
-3. Install the dependencies using `pod install`.
-4. Open your project in Xcode with the `.xcworkspace` file.
-
 ### Optional
 
 #### Children's Apps:
 
 To meet Apple's App Store rules regarding children's privacy (like COPPA), add AppMetrica but leave out the `AppMetricaAdSupport` module:
-
-- **CocoaPods**:
-
-  ```ruby
-  pod 'AppMetricaCore', '~> 7.0.0'
-  pod 'AppMetricaCrashes', '~> 7.0.0'
-  pod 'AppMetricaWebKit', '~> 7.0.0'
-  ```
 
 - **SPM**: Don't include `AppMetricaAdSupport`. Either choose **None** for this module when selecting packages in Xcode or specify dependencies in `Package.swift`.
 
