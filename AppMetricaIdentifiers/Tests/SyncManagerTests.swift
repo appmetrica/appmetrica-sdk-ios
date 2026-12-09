@@ -236,6 +236,55 @@ class SyncManagerTests: XCTestCase {
         }
     }
 
+    func testStartupInitializesEmptyStoresWithoutIDFV() throws {
+        deviceIDGenerator.deviceID = nil
+        let deviceID = DeviceID(nonEmptyString: "server-device-id")
+        let hash = DeviceIDHash(nonEmptyString: "server-hash")
+
+        XCTAssertThrowsError(try syncManager.loadAndSyncIfNeeded())
+        let identifiers = try syncManager.update(deviceID: deviceID, deviceIDHash: hash)
+        XCTAssertEqual(identifiers.deviceID, deviceID)
+        XCTAssertEqual(identifiers.deviceHashID, hash)
+        checkISD(idSet: sourcesSet, isd: IdentifiersStorageData(
+            deviceID: deviceID, deviceIDHash: hash, appMetricaUUID: identifiers.appMetricaUUID
+        ))
+
+        let reloaded = try syncManager.update(deviceID: deviceID, deviceIDHash: hash)
+        XCTAssertEqual(reloaded, identifiers)
+    }
+
+    func testStartupDoesNotInitializeStoresWhenPrivateKeychainWriteFails() {
+        deviceIDGenerator.deviceID = nil
+        appKeychain.saveError = IdentifierStorageError.locked
+        XCTAssertThrowsError(try syncManager.update(deviceID: DeviceID(nonEmptyString: "server-device-id"),
+                                                   deviceIDHash: nil))
+        XCTAssertEqual(appKeychain.saveCallCount, 1)
+        for storage in [appSettings, groupKeychain, groupSettings, vendorKeychain] {
+            XCTAssertEqual(storage?.saveCallCount, 0)
+        }
+    }
+
+    func testStartupRetryPersistsUUIDWhenOnlyDeviceIDWasWritten() throws {
+        deviceIDGenerator.deviceID = nil
+        let deviceID = DeviceID(nonEmptyString: "server-device-id")
+        let hash = DeviceIDHash(nonEmptyString: "server-hash")
+        appKeychain.value = .data(IdentifiersStorageData(deviceID: deviceID))
+
+        let identifiers = try syncManager.update(deviceID: deviceID, deviceIDHash: hash)
+        XCTAssertEqual(appSettings.value.data?.appMetricaUUID, identifiers.appMetricaUUID)
+        XCTAssertEqual(appSettings.value.data?.deviceIDHash, hash)
+    }
+
+    func testStartupDoesNotReplaceIdentifiersWhenOnlyFileIsCorrupted() {
+        deviceIDGenerator.deviceID = nil
+        appSettings.fetchError = IdentifierStorageError.corrupted(CustomError())
+        XCTAssertThrowsError(try syncManager.update(deviceID: DeviceID(nonEmptyString: "server-device-id"),
+                                                   deviceIDHash: nil))
+        for storage in sourcesSet.compactMap({ $0 }) {
+            XCTAssertEqual(storage.saveCallCount, 0)
+        }
+    }
+
     func testStartupUpdateHandlesVendorMismatchButPropagatesWriteFailures() throws {
         let original = IdentifiersStorageData.generateISD()
         appSettings.value = .data(original)

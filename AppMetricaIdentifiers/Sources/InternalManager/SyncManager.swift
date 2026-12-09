@@ -78,6 +78,18 @@ extension SyncManager {
         self.syncData = nil
         var ids = IdentifierLoader.loadIdentifiers(providers: providers)
         guard !ids.hasUnavailableSources else { throw SyncManagerError.identifiersUnavailable }
+
+        // Without IDFV, the first device ID can arrive from startup before any store has a record.
+        if let keychain = providers[.privateKeychain],
+           appMigrationData?.deviceID == nil,
+           providers.filledSources.allSatisfy({ ids[$0]?.isNone == true }) {
+            do {
+                try keychain.saveIdentifiers(IdentifiersStorageData(deviceID: deviceID, deviceIDHash: deviceIDHash))
+            } catch {
+                throw SyncManagerError.writingIdentifiers(error)
+            }
+        }
+
         let modifiedSources: IdentifierSourceSet = ids.update(deviceID: deviceID, deviceIDHash: deviceIDHash)
         
         for i in modifiedSources {
@@ -97,7 +109,7 @@ extension SyncManager {
             }
         }
         
-        return try internalLoad().identifiers
+        return try loadAndSyncIfNeeded()
         
     }
     
