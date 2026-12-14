@@ -14,8 +14,6 @@ Pod::Spec.new do |s|
   s.swift_versions = ['5.9', '6.0']
 
   s.frameworks = 'Foundation'
-
-  s.dependency 'AppMetricaLog', '= 7.2.0'
   
   s.header_dir = s.name
   s.source_files = [

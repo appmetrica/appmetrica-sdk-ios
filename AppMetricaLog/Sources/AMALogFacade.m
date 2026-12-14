@@ -1,18 +1,24 @@
-
-#import "AMALogMessageFactory.h"
-#import "AMALogOutput.h"
-
-static const char *kAMALogQueue = "io.appmetrica.log";
-
-@interface AMALogFacade ()
-
-@property (nonatomic, strong) AMALogMessageFactory *messageFactory;
-@property (nonatomic, strong) dispatch_queue_t asyncLogQueue;
-@property (atomic, strong) NSSet *outputs;
-
-@end
+#import <AppMetricaLog/AMALogFacade.h>
+#import "AMASwiftLogImport.h"
 
 @implementation AMALogFacade
+
++ (void)installOutputWithIdentifier:(NSString *)identifier replacingOutputs:(BOOL)replace
+                             filter:(AMALogFilterBlock)filter
+                             writer:(AMALogWriterBlock)writer
+{
+    [AMASwiftLogBridge installOutput:identifier replace:replace filter:filter writer:writer];
+}
+
++ (void)removeOutputWithIdentifier:(NSString *)identifier
+{
+    [AMASwiftLogBridge removeOutput:identifier];
+}
+
++ (void)disableAllOutputs
+{
+    [AMASwiftLogBridge disableAllOutputs];
+}
 
 + (instancetype)sharedLog
 {
@@ -22,24 +28,6 @@ static const char *kAMALogQueue = "io.appmetrica.log";
         sharedLog = [AMALogFacade new];
     });
     return sharedLog;
-}
-
-- (instancetype)initWithAsyncLogQueue:(dispatch_queue_t)queue
-{
-    self = [super init];
-    if (self) {
-        _messageFactory = [AMALogMessageFactory new];
-        _asyncLogQueue = queue;
-        _outputs = [NSSet set];
-    }
-
-    return self;
-}
-
-- (instancetype)init
-{
-    dispatch_queue_t queue = dispatch_queue_create(kAMALogQueue, DISPATCH_QUEUE_SERIAL);
-    return [self initWithAsyncLogQueue:queue];
 }
 
 - (void)logMessageToChannel:(AMALogChannel)channel
@@ -53,14 +41,8 @@ static const char *kAMALogQueue = "io.appmetrica.log";
     if (message == nil) {
         return;
     }
-    
-    [self logMessageToChannel:channel
-                        level:level
-                         file:file
-                     function:function
-                         line:line
-                 addBacktrace:addBacktrace
-                       format:@"%@", message];
+    [AMASwiftLogBridge writeChannel:channel level:level file:file function:function line:line
+                          backtrace:addBacktrace message:^NSString *{ return message; }];
 }
 
 - (void)logMessageToChannel:(AMALogChannel)channel
@@ -77,97 +59,33 @@ static const char *kAMALogQueue = "io.appmetrica.log";
 
     va_list args;
     va_start(args, format);
-    [self logMessageToChannel:channel
-                        level:level
-                         file:file
-                     function:function
-                         line:line
-                 addBacktrace:addBacktrace
-                       format:format
-                         args:args];
+    // writeChannel evaluates this block synchronously or not at all. Capture a
+    // pointer rather than an array (va_list is an array on x86_64).
+    va_list *arguments = &args;
+    [AMASwiftLogBridge writeChannel:channel level:level file:file function:function
+                         line:line backtrace:addBacktrace message:^NSString *{
+        return [[NSString alloc] initWithFormat:format arguments:*arguments];
+    }];
     va_end(args);
 }
 
-- (void)logMessageToChannel:(AMALogChannel)channel
-                      level:(AMALogLevel)level
-                       file:(const char *)file
-                   function:(const char *)function
-                       line:(NSUInteger)line
-               addBacktrace:(BOOL)addBacktrace
-                     format:(NSString *)format
-                       args:(va_list)args
+- (void)reportAssertionFailureToChannel:(AMALogChannel)channel
+                                   file:(const char *)file
+                               function:(const char *)function
+                                   line:(NSUInteger)line
+                                 format:(NSString *)format, ...
 {
-    NSMutableArray *outputs = [NSMutableArray new];
-    for (AMALogOutput *output in self.outputs) {
-        if ([output canLogToChannel:channel withLevel:level]) {
-            [outputs addObject:output];
-        }
-    }
-
-    if (outputs.count == 0) {
+    if (format == nil) {
         return;
     }
-
-    AMALogMessage *message = [self.messageFactory messageWithLevel:level
-                                                           channel:channel
-                                                              file:file
-                                                          function:function
-                                                              line:line
-                                                      addBacktrace:addBacktrace
-                                                            format:format
-                                                              args:args];
-
-    BOOL isAsyncMiddlewarePresented = NO;
-    for (AMALogOutput *output in outputs) {
-        if (output.isAsyncLoggingAcceptable) {
-            isAsyncMiddlewarePresented = YES;
-        } else {
-            [output logMessage:message];
-        }
-    }
-
-    if (isAsyncMiddlewarePresented == NO) {
-        return;
-    }
-
-    dispatch_async(self.asyncLogQueue, ^{
-        for (AMALogOutput *output in outputs) {
-            if (output.isAsyncLoggingAcceptable) {
-                [output logMessage:message];
-            }
-        }
-    });
-}
-
-- (void)addOutput:(AMALogOutput *)output
-{
-    @synchronized (self) {
-        NSMutableSet *outputs = [NSMutableSet setWithSet:self.outputs];
-        [outputs addObject:output];
-        self.outputs = outputs;
-    }
-}
-
-- (void)removeOutput:(AMALogOutput *)output
-{
-    @synchronized (self) {
-        NSMutableSet *outputs = [NSMutableSet setWithSet:self.outputs];
-        [outputs removeObject:output];
-        self.outputs = outputs;
-    }
-}
-
-- (NSArray *)outputsWithChannel:(AMALogChannel)channel
-{
-    @synchronized (self) {
-        NSMutableArray *outputs = [NSMutableArray new];
-        for (AMALogOutput *output in self.outputs) {
-            if ([output isMatchingChannel:channel]) {
-                [outputs addObject:output];
-            }
-        }
-        return outputs;
-    }
+    va_list args;
+    va_start(args, format);
+    va_list *arguments = &args;
+    [AMASwiftLogBridge reportAssertionFailureToChannel:channel file:file function:function line:line
+                                               message:^NSString *{
+        return [[NSString alloc] initWithFormat:format arguments:*arguments];
+    }];
+    va_end(args);
 }
 
 @end

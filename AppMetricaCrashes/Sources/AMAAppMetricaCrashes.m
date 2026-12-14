@@ -392,7 +392,6 @@ them while retaining external immutability. Needed for testability. */
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         AMALogConfigurator *configurator = [AMALogConfigurator new];
-        [configurator setupLogWithChannel:AMA_LOG_CHANNEL];
         [configurator setChannel:AMA_LOG_CHANNEL enabled:NO];
     });
 }

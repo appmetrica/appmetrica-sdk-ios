@@ -3,25 +3,32 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@class AMALogOutput;
-
-typedef NS_OPTIONS(NSInteger, AMALogLevel) {
-    AMALogLevelNone    = 1 << 0,
-    AMALogLevelInfo    = 1 << 1,
-    AMALogLevelWarning = 1 << 2,
-    AMALogLevelError   = 1 << 3,
-    AMALogLevelNotify  = 1 << 4,
+// Raw values match the Swift LogLevel passed across the module boundary.
+typedef NS_ENUM(NSInteger, AMALogLevel) {
+    AMALogLevelInfo    = 2,
+    AMALogLevelNotify  = 3,
+    AMALogLevelWarning = 4,
+    AMALogLevelError   = 5,
 } NS_SWIFT_NAME(LogLevel);
+
+typedef BOOL (^AMALogFilterBlock)(NSString *channel, NSString *level) NS_SWIFT_SENDABLE;
+typedef void (^AMALogWriterBlock)(NSDictionary<NSString *, id> *entry) NS_SWIFT_SENDABLE;
 
 NS_SWIFT_NAME(LogFacade)
 @interface AMALogFacade : NSObject
 
 + (instancetype)sharedLog;
 
-- (instancetype)initWithAsyncLogQueue:(dispatch_queue_t)queue;
-
-- (void)addOutput:(AMALogOutput *)output;
-- (void)removeOutput:(AMALogOutput *)output;
+/// Configure the shared SDK logger before activation. The writer receives channel,
+/// level, timestamp, message, metadata, file, function and line.
+/// Each registration calls its filter and writer asynchronously on the same serial queue.
+/// If the buffer is full, the new entry is dropped instead of blocking the caller.
++ (void)installOutputWithIdentifier:(NSString *)identifier
+                   replacingOutputs:(BOOL)replace
+                             filter:(AMALogFilterBlock)filter
+                             writer:(AMALogWriterBlock)writer;
++ (void)removeOutputWithIdentifier:(NSString *)identifier;
++ (void)disableAllOutputs;
 
 - (void)logMessageToChannel:(AMALogChannel)channel
                       level:(AMALogLevel)level
@@ -39,8 +46,11 @@ NS_SWIFT_NAME(LogFacade)
                addBacktrace:(BOOL)addBacktrace
                     message:(NSString *)message;
 
-
-- (NSArray *)outputsWithChannel:(AMALogChannel)channel;
+- (void)reportAssertionFailureToChannel:(AMALogChannel)channel
+                                   file:(const char *)file
+                               function:(const char *)function
+                                   line:(NSUInteger)line
+                                 format:(NSString *)format, ... NS_FORMAT_FUNCTION(5, 6);
 
 @end
 

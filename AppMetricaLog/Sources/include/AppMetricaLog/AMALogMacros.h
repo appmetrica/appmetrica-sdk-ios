@@ -1,6 +1,9 @@
 
 #import <AppMetricaLog/AppMetricaLog.h>
 
+// These macros are for Objective-C call sites only. Swift code should use
+// AppMetricaLogSwift.Logger directly; both APIs preserve the caller's file, function, and line.
+
 #define AMALOG_MESSAGE(chn, lvl, btr, fmt, ...) \
         do { [[AMALogFacade sharedLog] logMessageToChannel:chn \
                                                      level:lvl \
@@ -16,13 +19,16 @@
 #define AMALogErrorChannel(channel, format, ...) AMALOG_MESSAGE(channel, AMALogLevelError, NO, format, ##__VA_ARGS__)
 #define AMALogNotifyChannel(channel, format, ...) AMALOG_MESSAGE(channel, AMALogLevelNotify, NO, format, ##__VA_ARGS__)
 
-// TODO: https://nda.ya.ru/t/e4dab4vU75axJE
-#define AMALogAssertChannel(channel, format, ...) do { \
-                                                      AMALogErrorChannel(channel, format, ##__VA_ARGS__); \
-                                                  } while (0)
+// Reports an already detected failure; it is nonfatal unless a diagnostics handler is installed.
+#define AMALogAssertChannel(channel, fmt, ...) \
+    do { [[AMALogFacade sharedLog] reportAssertionFailureToChannel:(channel) \
+                                                             file:__FILE__ \
+                                                         function:__PRETTY_FUNCTION__ \
+                                                             line:__LINE__ \
+                                                           format:(fmt), ##__VA_ARGS__]; } while (0)
 /**
  * Macros with predefined levels and implicit channel specification. To use this macro, define `AMA_LOG_CHANNEL` in submodule before importing AMALog.
- * Before calling any of these macros, setup your `AMA_LOG_CHANNEL` in `AMALogConfigurator` with `-setupLogWithChannel:`.
+ * The shared logger works without setup. The application can replace its outputs before SDK activation.
  */
 #define AMALogInfo(format, ...) AMALogInfoChannel(AMA_LOG_CHANNEL, format, ##__VA_ARGS__)
 #define AMALogWarn(format, ...) AMALogWarnChannel(AMA_LOG_CHANNEL, format, ##__VA_ARGS__)
@@ -32,7 +38,7 @@
 
 #if AMA_ALLOW_BACKTRACE_LOG
     #define AMALogBacktraceChannel(channel, format, ...) \
-        AMALOG_MESSAGE(AMA_LOG_CHANNEL, AMALogLevelInfo, YES, format, ##__VA_ARGS__)
+        AMALOG_MESSAGE(channel, AMALogLevelInfo, YES, format, ##__VA_ARGS__)
     #define AMALogBacktrace(format, ...) AMALogBacktraceChannel(AMA_LOG_CHANNEL, format, ##__VA_ARGS__)
 #else /* AMA_ALLOW_BACKTRACE_LOG */
     #define AMALogBacktraceChannel(channel, format, ...)

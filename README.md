@@ -8,6 +8,8 @@ AppMetrica is a one-stop marketing platform for install attribution, app analyti
 
 ## Installation
 
+To silence SDK diagnostics or send them to your own logger, see [Configure SDK logging](AppMetricaLogSwift/README.md).
+
 ### Swift Package Manager
 
 Starting with version 7.1.0, we no longer publish the AppMetrica SDK to the public CocoaPods Trunk. Use Swift Package Manager to install these versions.

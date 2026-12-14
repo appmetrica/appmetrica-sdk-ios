@@ -114,11 +114,13 @@
     AMATestAssertionHandler *handler = [AMATestAssertionHandler new];
     [handler beginAssertIgnoring];
 
-    AMALogFacade *log = [AMALogFacade sharedLog];
-    NSString *channel = @"AppMetricaCoreUtils";
-    NSArray *previousOutputs = [log outputsWithChannel:channel];
-    AMALogConfigurator *configurator = [[AMALogConfigurator alloc] initWithLog:log];
-    [configurator setupLogWithChannel:channel];
+    NSString *identifier = @"test.json.invalid-object";
+    [AMALogFacade installOutputWithIdentifier:identifier replacingOutputs:NO
+                                       filter:^BOOL(NSString *channel, NSString *level) {
+        return [channel isEqualToString:@"AppMetricaCoreUtils"];
+    } writer:^(NSDictionary<NSString *, id> *entry) {
+        // Accept the diagnostic so the logger must evaluate its message.
+    }];
     @try {
         for (id object in @[ @{ @"value": invalidObject }, @[ invalidObject ] ]) {
             NSError *dataError = nil;
@@ -134,11 +136,7 @@
         XCTAssertEqual(invalidObject.descriptionCallCount, 0U);
     }
     @finally {
-        for (AMALogOutput *output in [log outputsWithChannel:channel]) {
-            if ([previousOutputs containsObject:output] == NO) {
-                [log removeOutput:output];
-            }
-        }
+        [AMALogFacade removeOutputWithIdentifier:identifier];
         [handler endAssertIgnoring];
     }
 }

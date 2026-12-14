@@ -679,7 +679,6 @@ NSString *const kAMAAttributionSourceSingular = @"singular";
     dispatch_once(&onceToken, ^{
         @autoreleasepool {
             logConfigurator = [AMALogConfigurator new];
-            [logConfigurator setupLogWithChannel:AMA_LOG_CHANNEL];
             [logConfigurator setChannel:AMA_LOG_CHANNEL enabled:NO];
         }
     });

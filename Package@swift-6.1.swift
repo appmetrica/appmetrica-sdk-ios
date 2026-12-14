@@ -38,6 +38,7 @@ enum AppMetricaTarget: String {
 }
 
 enum AppMetricaProduct: String, CaseIterable {
+    case logging = "AppMetricaLogSwift"
     case core = "AppMetricaCore"
     case crashes = "AppMetricaCrashes"
     case adSupport = "AppMetricaAdSupport"
@@ -51,6 +52,7 @@ enum AppMetricaProduct: String, CaseIterable {
 
     var targets: [AppMetricaTarget] {
         switch self {
+        case .logging: return [.logSwift]
         case .core: return [.core, .coreExtension]
         case .crashes: return [.crashes]
         case .adSupport: return [.adSupport]
@@ -252,20 +254,18 @@ let package = Package(
         ),
 
         //MARK: - AppMetrica Log
-        .target(target: .log),
+        .target(target: .log, dependencies: [.logSwift]),
         .testTarget(
             target: .log,
-            dependencies: [.log]
+            dependencies: [.log],
+            externalDependencies: [.kiwi]
         ),
 
         //MARK: - AppMetrica Log Swift
-        .target(
-            target: .logSwift,
-            dependencies: [.log]
-        ),
+        .target(target: .logSwift),
         .testTarget(
             target: .logSwift,
-            dependencies: [.logSwift]
+            dependencies: [.logSwift, .log]
         ),
 
         //MARK: - AppMetrica Protobuf
@@ -436,7 +436,6 @@ extension Target {
 
     static func testTarget(target: AppMetricaTarget,
                            dependencies: [AppMetricaTarget] = [],
-                           testUtils: [AppMetricaTarget] = [],
                            externalDependencies: [ExternalPackage.ExternalDependency] = [],
                            searchPaths: [String] = [],
                            resources: [Resource]? = nil) -> Target {
@@ -634,7 +633,7 @@ extension AppMetricaTarget {
             return [
                 "Utilities",
             ]
-        case .platform, .protobufUtils, .log:
+        case .platform, .protobufUtils:
             return [
                 "Mocks",
             ]
@@ -643,7 +642,7 @@ extension AppMetricaTarget {
                 "Helpers",
                 "Mocks",
             ]
-        case .coreExtension, .adSupport, .webKit, .testUtils, .hostState, .storageUtils,
+        case .log, .coreExtension, .adSupport, .webKit, .testUtils, .hostState, .storageUtils,
                 .protobuf, .fmdb, .libraryAdapter, .keychain, .identifiers, .logSwift, .synchronization, .analytics,
                 .productFlow:
             return []

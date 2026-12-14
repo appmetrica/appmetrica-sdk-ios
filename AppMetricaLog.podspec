@@ -16,6 +16,7 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   
   s.frameworks = 'Foundation'
+  s.dependency 'AppMetricaLogSwift', s.version.to_s
   
   s.header_dir = s.name
   s.source_files = "#{s.name}/Sources/**/*.{h,m}"

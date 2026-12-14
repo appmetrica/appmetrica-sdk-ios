@@ -1,0 +1,31 @@
+/// `.inherit` keeps the lower-priority prefix; `.set` replaces it and `.clear` removes it.
+public enum PrefixSetting: Sendable, Equatable {
+    case inherit, set(String), clear
+}
+
+/// Selects all SDK channels or one named channel for an app override.
+public enum LogConfigurationScope: Sendable {
+    case global, channel(String)
+}
+
+/// Selects the layer to update. `.app` means the host app that integrates the SDK.
+/// Priority, highest first: app channel, global app, library channel, SDK defaults.
+public enum ConfigurationSource: Sendable {
+    case app(LogConfigurationScope)
+    case library(channel: String)
+}
+
+/// A change to the configuration layer selected by `configure(source:_:)`.
+public enum LogSetting: Sendable {
+    /// Overrides whether logging is enabled in this layer. Pass `nil` to inherit.
+    case enabled(Bool?)
+    /// Replaces the inherited levels; an empty mask rejects all levels.
+    case levels(LogLevelMask)
+    /// Removes this layer's level override without changing its other settings.
+    case inheritLevels
+    case prefix(PrefixSetting)
+    /// Replaces this layer's metadata. Keys not set here are inherited.
+    case metadata([String: String])
+    /// Discards all overrides in this layer.
+    case reset
+}

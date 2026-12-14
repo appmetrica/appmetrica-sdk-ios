@@ -57,7 +57,6 @@
     static AMANetworkStrategyController *controller = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        [[[self class] logConfigurator] setupLogWithChannel:AMA_LOG_CHANNEL];
         [[[self class] logConfigurator] setChannel:AMA_LOG_CHANNEL enabled:NO];
         controller = [[[self class] alloc] init];
     });

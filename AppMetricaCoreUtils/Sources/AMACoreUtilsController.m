@@ -10,7 +10,6 @@
 + (void)initialize
 {
     if (self == [AMACoreUtilsController class]) {
-        [[[self class] logConfigurator] setupLogWithChannel:AMA_LOG_CHANNEL];
         [[[self class] logConfigurator] setChannel:AMA_LOG_CHANNEL enabled:NO];
     }
 }
