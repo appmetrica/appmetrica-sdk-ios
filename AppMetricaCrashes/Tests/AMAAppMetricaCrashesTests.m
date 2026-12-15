@@ -41,9 +41,6 @@ SPEC_BEGIN(AMAAppMetricaCrashesTests)
 describe(@"AMAAppMetricaCrashes", ^{
     NSString *const testsAPIKey = @"550e8400-e29b-41d4-a716-446655440000";
 
-    let(amaReporting, ^{ return [KWMock nullMockForProtocol:@protocol(AMAAppMetricaReporting)]; });
-    let(crashProcessors, ^{ return [NSMutableArray array]; });
-    
     AMACurrentQueueExecutor *__block executor = nil;
     AMACrashProcessor *__block crashProcessor = nil;
     AMAANRWatchdog *__block anrDetectorMock = nil;
@@ -86,6 +83,9 @@ describe(@"AMAAppMetricaCrashes", ^{
                                                       serializer:serializer
                                                    configuration:[AMAAppMetricaCrashesConfiguration new]
                                              externalCrashLoader:externalCrashLoader];
+        // Finish processing decoded crash mocks before Kiwi tears down the example.
+        [crashes.crashObserverManager setValue:executor forKey:@"executor"];
+        [crashes.crashHandlerManager setValue:executor forKey:@"executor"];
     });
     afterEach(^{
         [AMAAppMetrica clearStubs];
@@ -368,7 +368,6 @@ describe(@"AMAAppMetricaCrashes", ^{
 
         NSError *const sampleNSError = [NSError errorWithDomain:@"SampleDomain" code:100 userInfo:nil];
         let(errorRepresentableMock, ^{ return [KWMock mockForProtocol:@protocol(AMAErrorRepresentable)]; });
-        let(sampleErrorModel, ^{ return [AMAErrorModel nullMock]; });
 
         beforeEach(^{
             [AMAAppMetricaCrashes stub:@selector(crashes) andReturn:crashes];
@@ -677,8 +676,6 @@ describe(@"AMAAppMetricaCrashes", ^{
         });
 
         context(@"Probable unhandled crash", ^{
-            let(mockedError, ^{ return [NSError nullMock]; });
-            
             beforeEach(^{
                 [crashes activate];
             });
