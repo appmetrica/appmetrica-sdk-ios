@@ -17,10 +17,8 @@ NSString *const kAMAAdditionalInfo = @"additional.info";
 
 - (instancetype)initWithTrackingIdentifier:(NSString *)trackingID
 {
-    NSParameterAssert(trackingID.length);
-
     if (trackingID.length == 0) {
-        AMALogError(@"Failed to create AMAAppMetricaPreloadInfo; tracking identifier is empty");
+        AMALogAssert(@"Failed to create AMAAppMetricaPreloadInfo; tracking identifier is empty");
         return nil;
     }
 

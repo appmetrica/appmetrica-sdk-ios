@@ -9,8 +9,10 @@ NS_SWIFT_NAME(AppMetricaPreloadInfo)
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 
-/** Initialize Preload info with specific publisher and tracking identifiers.
- If case of invalid identifiers constructor returns nil in release and raises an exception in debug
+/** Initializes preload information with the specified tracking identifier.
+
+ If the tracking identifier is empty, the initializer reports an assertion failure
+ through the SDK logging system and returns nil unless the assertion handler interrupts execution.
 
  @param trackingID Tracking identifier
  */

@@ -1,5 +1,6 @@
 
 #import <AppMetricaKiwi/AppMetricaKiwi.h>
+#import <AppMetricaLog/AppMetricaLog.h>
 #import "AMAAppMetricaPreloadInfo+JSONSerializable.h"
 
 @interface AMAAppMetricaPreloadInfo () <AMAJSONSerializable>
@@ -20,6 +21,22 @@ describe(@"AMAAppMetricaPreloadInfo", ^{
         preloadInfo = [[AMAAppMetricaPreloadInfo alloc] initWithTrackingIdentifier:trackingID];
     });
     
+    it(@"should return nil for an empty tracking identifier", ^{
+        AMAAppMetricaPreloadInfo *info = [[AMAAppMetricaPreloadInfo alloc] initWithTrackingIdentifier:@""];
+        [[info should] beNil];
+    });
+
+    it(@"should report an assertion failure for an empty tracking identifier", ^{
+        AMALogFacade *log = [AMALogFacade nullMock];
+        [AMALogFacade stub:@selector(sharedLog) andReturn:log];
+        [[log should] receive:@selector(reportAssertionFailureToChannel:file:function:line:format:)
+                    withCount:1
+                    arguments:@"AppMetricaCore", kw_any(), kw_any(), kw_any(),
+                              @"Failed to create AMAAppMetricaPreloadInfo; tracking identifier is empty"];
+
+        (void)[[AMAAppMetricaPreloadInfo alloc] initWithTrackingIdentifier:@""];
+    });
+
     context(@"JSON Serialization", ^{
         it(@"should correctly serialize to JSON", ^{
             [preloadInfo setAdditionalInfo:@"info1" forKey:@"key1"];
