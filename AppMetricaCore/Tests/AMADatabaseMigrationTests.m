@@ -432,14 +432,30 @@ describe(@"AMADatabaseMigrationTests", ^{
         });
 
         context(@"Migration from scheme version 9 to 10", ^{
+            NSString *storageName = @"storage-version-9";
+            NSString *sessionQuery = @"SELECT * FROM sessions WHERE api_key = ? ORDER BY id DESC LIMIT 1";
+            __block NSNumber *updatedAt = nil;
+
             beforeAll(^{
+                NSString *path = [AMADatabaseMigrationTestsUtils pathForDatabase:storageName];
+                AMAFMDatabase *source = [AMAFMDatabase databaseWithPath:path];
+                [[theValue([source openWithFlags:SQLITE_OPEN_READONLY]) should] beYes];
+                AMAFMResultSet *rs = [source executeQuery:sessionQuery, apiKey];
+                [[theValue([rs next]) should] beYes];
+                // Compare the timestamp itself, not how SQLite happens to print it.
+                // Use objectForColumn: so a missing timestamp can't pass as zero.
+                updatedAt = [rs objectForColumn:@"updated_at"];
+                [[updatedAt should] beKindOfClass:[NSNumber class]];
+                [rs close];
+                [source close];
+
                 AMADatabaseMigrationManager *migrationManager =
                     [[AMADatabaseMigrationManager alloc] initWithCurrentSchemeVersion:10
                                                                      schemeMigrations:@[[AMAConfigurationDatabaseSchemeMigrationTo10 new]]
                                                                      apiKeyMigrations:@[]
                                                                        dataMigrations:@[]
                                                                     libraryMigrations:@[]];
-                database = [AMADatabaseMigrationTestsUtils databaseForName:@"storage-version-9"
+                database = [AMADatabaseMigrationTestsUtils databaseForName:storageName
                                                           migrationManager:migrationManager];
             });
             it(@"Should change column `updated_at` to `last_event_time` and `pause_time` in `sessions` table", ^{
@@ -451,11 +467,10 @@ describe(@"AMADatabaseMigrationTests", ^{
             });
             it(@"Should use value of `updated_at` as values of `last_event_time` and `pause_time`", ^{
                 [database inDatabase:^(AMAFMDatabase *db) {
-                    NSString *query = @"SELECT * FROM sessions WHERE api_key = ? ORDER BY id DESC LIMIT 1";
-                    AMAFMResultSet *rs = [db executeQuery:query, @"1111"];
+                    AMAFMResultSet *rs = [db executeQuery:sessionQuery, apiKey];
                     [[theValue([rs next]) should] beYes];
-                    [[[rs stringForColumn:@"pause_time"] should] equal:@"1418742210.99402"];
-                    [[[rs stringForColumn:@"last_event_time"] should] equal:@"1418742210.99402"];
+                    [[[rs objectForColumn:@"pause_time"] should] equal:updatedAt];
+                    [[[rs objectForColumn:@"last_event_time"] should] equal:updatedAt];
                     [rs close];
                 }];
             });
