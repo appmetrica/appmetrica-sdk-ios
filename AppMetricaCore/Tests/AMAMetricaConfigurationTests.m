@@ -4,6 +4,7 @@
 #import <AppMetricaTestUtils/AppMetricaTestUtils.h>
 #import <AppMetricaStorageUtils/AppMetricaStorageUtils.h>
 #import "AMAMetricaConfiguration.h"
+#import "AMAEventLogger.h"
 #import "AMAMetricaInMemoryConfiguration.h"
 #import "AMAStartupParametersConfiguration.h"
 #import "AMAMetricaPersistentConfiguration.h"
@@ -320,6 +321,31 @@ describe(@"AMAMetricaConfiguration", ^{
             [configuration setConfiguration:appConfiguration];
             
             [[[configuration configurationForApiKey:apiKey] should] equal:appConfiguration];
+        });
+        it(@"updates existing event loggers independently and restores manual settings when the main key changes", ^{
+            NSString *firstKey = NSUUID.UUID.UUIDString;
+            NSString *secondKey = NSUUID.UUID.UUIDString;
+            AMAEventLogger *firstLogger = [AMAEventLogger sharedInstanceForApiKey:firstKey];
+            AMAEventLogger *secondLogger = [AMAEventLogger sharedInstanceForApiKey:secondKey];
+            AMAMutableReporterConfiguration *first = [[AMAMutableReporterConfiguration alloc] initWithAPIKey:firstKey];
+            AMAMutableReporterConfiguration *second = [[AMAMutableReporterConfiguration alloc] initWithAPIKey:secondKey];
+            first.logsEnabled = YES;
+            [configuration setConfiguration:first];
+            [[theValue(firstLogger.logsEnabled) should] beYes];
+            [[theValue(secondLogger.logsEnabled) should] beNo];
+
+            first.logsEnabled = NO;
+            configuration.appConfiguration = first;
+            [[theValue(firstLogger.logsEnabled) should] beNo];
+
+            second.logsEnabled = YES;
+            configuration.appConfiguration = second;
+            [[theValue(firstLogger.logsEnabled) should] beYes];
+            [[theValue(secondLogger.logsEnabled) should] beYes];
+
+            configuration.appConfiguration = first;
+            [[theValue(firstLogger.logsEnabled) should] beNo];
+            [[theValue(secondLogger.logsEnabled) should] beNo];
         });
         it(@"Should migrate to main apiKey", ^{
             [[(NSObject *)database should] receive:@selector(migrateToMainApiKey:) withArguments:apiKey];

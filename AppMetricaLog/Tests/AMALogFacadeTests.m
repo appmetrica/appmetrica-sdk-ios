@@ -1,5 +1,6 @@
 #import <XCTest/XCTest.h>
 #import <AppMetricaKiwi/AppMetricaKiwi.h>
+#define AMA_LOG_CHANNEL @"AMALogFacadeTests.lazy"
 #import <AppMetricaLog/AppMetricaLog.h>
 
 SPEC_BEGIN(AMALogMacroDispatchTests)
@@ -29,6 +30,79 @@ SPEC_END
 
 @implementation AMALogFacadeTests
 
+- (void)testLazyMacroBuildsOneMessageOnTheCallerAfterLevelFiltering
+{
+    NSArray *identifiers = @[@"lazy.first", @"lazy.second"];
+    NSMutableArray<XCTestExpectation *> *deliveries = [NSMutableArray array];
+    NSString *function = @(__PRETTY_FUNCTION__);
+    NSThread *caller = NSThread.currentThread;
+    __block NSUInteger evaluations = 0;
+    __block NSUInteger callLine = 0;
+    NSString *(^provider)(void) = ^NSString *{
+        XCTAssertEqual(NSThread.currentThread, caller);
+        evaluations++;
+        return @"event";
+    };
+    @try {
+        for (NSString *identifier in identifiers) {
+            XCTestExpectation *delivered = [self expectationWithDescription:identifier];
+            [deliveries addObject:delivered];
+            [AMALogFacade installOutputWithIdentifier:identifier replacingOutputs:NO
+                                              filter:^BOOL(NSString *channel, NSString *level) {
+                return [channel isEqualToString:AMA_LOG_CHANNEL];
+            } writer:^(NSDictionary *record) {
+                XCTAssertEqualObjects(record[@"message"], @"event");
+                XCTAssertEqualObjects(record[@"level"], @"notice");
+                XCTAssertEqualObjects(record[@"file"], @"AMALogFacadeTests.m");
+                XCTAssertEqualObjects(record[@"function"], function);
+                XCTAssertEqualObjects(record[@"line"], @(callLine));
+                [delivered fulfill];
+            }];
+        }
+        AMALogLazy(AMALogLevelInfo, provider);
+        XCTAssertEqual(evaluations, 0u);
+
+        callLine = __LINE__ + 1;
+        AMALogLazy(AMALogLevelNotify, provider);
+        XCTAssertEqual(evaluations, 1u);
+        [self waitForExpectations:deliveries timeout:5];
+    } @finally {
+        for (NSString *identifier in identifiers) {
+            [AMALogFacade removeOutputWithIdentifier:identifier];
+        }
+    }
+}
+
+- (void)testChannelPresetsPreserveOutputsAndChannelIsolation
+{
+    NSString *first = @"AMALogFacadeTests.one";
+    NSString *second = @"AMALogFacadeTests.two";
+    NSMutableArray *messages = [NSMutableArray array];
+    XCTestExpectation *finished = [self expectationWithDescription:@"queued records delivered"];
+    [AMALogFacade installOutputWithIdentifier:first replacingOutputs:NO filter:^BOOL(NSString *channel, NSString *level) {
+        return [channel isEqualToString:first] || [channel isEqualToString:second];
+    } writer:^(NSDictionary *entry) {
+        if ([entry[@"message"] isEqual:@"barrier"]) { [finished fulfill]; }
+        else { [messages addObject:entry[@"message"]]; }
+    }];
+    @try {
+        AMALogInfoChannel(first, @"filtered");
+        AMALogErrorChannel(first, @"error");
+        AMALogNotifyChannel(second, @"notice");
+        [AMALogFacade setChannel:first enabled:YES];
+        AMALogWarnChannel(first, @"visible");
+        AMALogWarnChannel(second, @"filtered");
+        [AMALogFacade setChannel:first enabled:NO];
+        AMALogInfoChannel(first, @"filtered");
+        AMALogErrorChannel(first, @"barrier");
+        [self waitForExpectations:@[finished] timeout:5];
+        XCTAssertEqualObjects(messages, (@[@"error", @"notice", @"visible"]));
+    } @finally {
+        [AMALogFacade removeOutputWithIdentifier:first];
+        [AMALogFacade setChannel:first enabled:NO];
+    }
+}
+
 - (void)testPublicMacrosPreserveChannelLevelFormatAndBacktraceGate
 {
     NSString *channel = @"AMALogFacadeTests.macros";
@@ -41,9 +115,8 @@ SPEC_END
         if ([record[@"message"] isEqual:@"barrier"]) { [finished fulfill]; }
         else { [records addObject:record]; }
     }];
-    AMALogConfigurator *configurator = [AMALogConfigurator new];
     @try {
-        [configurator setChannel:channel enabled:YES];
+        [AMALogFacade setChannel:channel enabled:YES];
         AMALogInfoChannel(channel, @"%d:%@", 7, @"offline");
         AMALogWarnChannel(channel, @"warn");
         AMALogNotifyChannel(channel, @"notice");
@@ -73,7 +146,7 @@ SPEC_END
         XCTAssertGreaterThan([records.firstObject[@"line"] integerValue], 0);
     } @finally {
         [AMALogFacade removeOutputWithIdentifier:channel];
-        [configurator setChannel:channel enabled:NO];
+        [AMALogFacade setChannel:channel enabled:NO];
     }
 }
 

@@ -125,6 +125,11 @@ struct YourAppNameApp: App {
 
 **Note:** Replace `"Your_API_Key"` with your actual AppMetrica API key, which is a unique identifier for your application provided in the [AppMetrica web interface](https://appmetrica.io/application/new) under **Settings**.
 
+### Diagnostic Logging
+
+To enable additional SDK diagnostics, set `configuration.areLogsEnabled = true` before calling `AppMetrica.activate(with:)`.
+To customize log levels, channels, or outputs, see [Configure SDK logging](AppMetricaLogSwift/README.md).
+
 ### Early Native Crash Monitoring
 
 You can install native crash handlers before normal AppMetrica activation. The call is synchronous and does not

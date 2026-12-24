@@ -1,6 +1,8 @@
 
-#import <AppMetricaKiwi/AppMetricaKiwi.h>
+#import <AppMetricaCoreExtension/AppMetricaCoreExtension.h>
 #import <AppMetricaCoreUtils/AppMetricaCoreUtils.h>
+#import <AppMetricaKiwi/AppMetricaKiwi.h>
+#import <AppMetricaLog/AppMetricaLog.h>
 #import <AppMetricaWebKit/AppMetricaWebKit.h>
 #import <AppMetricaTestUtils/AppMetricaTestUtils.h>
 #import <AppMetricaPlatform/AppMetricaPlatform.h>
@@ -61,12 +63,13 @@
 #import "AMADataSendingRestrictionController.h"
 #import "AMAReporterAutocollectedDataProvider.h"
 #import "AMAAppMetricaMock.h"
+#import "AMASavedAppMetricaConfigRepository.h"
 
 static NSString *apiKey = @"550e8400-e29b-41d4-a716-446655440000";
 static NSString *const anonymousApiKey = @"629a824d-c717-4ba5-bc0f-3f3968554d01";
 
 
-@interface AMAAppMetricaAsyncTests : XCTestCase
+@interface AMAAppMetricaActivationTestCase : XCTestCase
 
 @property (nonatomic, strong) AMAAppMetricaConfiguration *configuration;
 @property (nonatomic, strong) AMAReporterTestHelper *reporterTestHelper;
@@ -94,7 +97,7 @@ static NSString *const anonymousApiKey = @"629a824d-c717-4ba5-bc0f-3f3968554d01"
 
 @end
 
-@implementation AMAAppMetricaAsyncTests
+@implementation AMAAppMetricaActivationTestCase
 
 - (void)setUp
 {
@@ -158,6 +161,7 @@ static NSString *const anonymousApiKey = @"629a824d-c717-4ba5-bc0f-3f3968554d01"
 
 - (void)tearDown
 {
+    [AMAAppMetricaMock resetSharedDependencies];
     [AMAReporterStoragesContainer clearStubs];
     [AMAExternalAttributionController clearStubs];
     [AMAReporterAutocollectedDataProvider clearStubs];
@@ -181,6 +185,13 @@ static NSString *const anonymousApiKey = @"629a824d-c717-4ba5-bc0f-3f3968554d01"
     self.appMetricaImpl = nil;
 }
 
+@end
+
+@interface AMAAppMetricaAsyncTests : AMAAppMetricaActivationTestCase
+@end
+
+@implementation AMAAppMetricaAsyncTests
+
 - (void)testEventImmediatelyAfterSynchronousActivationIsAccepted
 {
     AMAAppMetricaConfiguration *config = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:apiKey];
@@ -200,6 +211,120 @@ static NSString *const anonymousApiKey = @"629a824d-c717-4ba5-bc0f-3f3968554d01"
     [self.executor execute];
 
     [self waitForExpectations:@[ failureExpectation ] timeout:1];
+}
+
+@end
+
+@interface AMAAppMetricaLoggingTests : AMAAppMetricaActivationTestCase
+@property (nonatomic, copy) NSString *additionalKey;
+@end
+
+@implementation AMAAppMetricaLoggingTests
+
+- (void)setUp
+{
+    [super setUp];
+    self.additionalKey = NSUUID.UUID.UUIDString;
+    // The test injects sharedImpl instead of going through the SDK singleton initializer.
+    [self.metricaConfiguration.inMemory markAppMetricaImplCreated];
+    [AMALogFacade applyActivationLogsEnabled:nil];
+}
+
+- (void)tearDown
+{
+    [AMALogFacade applyActivationLogsEnabled:nil];
+    [super tearDown];
+}
+
+- (NSArray<NSString *> *)receivedLevelsForKeys:(NSArray<NSString *> *)keys
+{
+    NSString *marker = NSUUID.UUID.UUIDString;
+    NSMutableArray<NSString *> *levels = [NSMutableArray array];
+    XCTestExpectation *finished = [self expectationWithDescription:@"Core output drained"];
+    [AMALogFacade installOutputWithIdentifier:marker replacingOutputs:NO
+                                      filter:^BOOL(NSString *channel, NSString *level) {
+        return [channel isEqualToString:@"AppMetricaCore"];
+    } writer:^(NSDictionary *record) {
+        NSString *message = record[@"message"];
+        if ([message isEqualToString:marker]) {
+            [finished fulfill];
+        }
+        else if ([message hasPrefix:@"Client event is received:"] && [message containsString:marker]) {
+            [levels addObject:record[@"level"]];
+        }
+    }];
+    @try {
+        NSUInteger index = 0;
+        for (NSString *key in keys) {
+            id<AMAAppMetricaReporting> reporter = [AMAAppMetricaMock reporterForAPIKey:key];
+            XCTAssertNotNil(reporter);
+            [reporter reportEvent:[marker stringByAppendingFormat:@"-%lu", (unsigned long)index++] onFailure:nil];
+        }
+        // The output queue is serial, so this marker follows all received-event diagnostics.
+        AMALogErrorChannel(@"AppMetricaCore", @"%@", marker);
+        [self waitForExpectations:@[finished] timeout:5];
+        return [levels copy];
+    } @finally {
+        [AMALogFacade removeOutputWithIdentifier:marker];
+    }
+}
+
+- (void)activateMainWithLogs:(BOOL)mainLogs additionalReporterWithLogs:(BOOL)reporterLogs
+{
+    AMAAppMetricaConfiguration *main = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:apiKey];
+    main.logsEnabled = mainLogs;
+    [AMAAppMetricaMock activateWithConfiguration:main];
+    AMAMutableReporterConfiguration *additional =
+        [[AMAMutableReporterConfiguration alloc] initWithAPIKey:self.additionalKey];
+    additional.logsEnabled = reporterLogs;
+    [AMAAppMetricaMock activateReporterWithConfiguration:additional];
+}
+
+- (void)testMainReporterPromotesOnlyItsOwnEventsInDevelopment
+{
+    [self activateMainWithLogs:YES additionalReporterWithLogs:NO];
+    NSArray *levels = [self receivedLevelsForKeys:@[apiKey, self.additionalKey]];
+    XCTAssertEqualObjects(levels, (@[@"notice", @"info"]));
+}
+
+- (void)testAdditionalReporterCanPromoteItsOwnEventsInProduction
+{
+    [self activateMainWithLogs:NO additionalReporterWithLogs:YES];
+    XCTAssertEqualObjects([self receivedLevelsForKeys:@[apiKey]], @[]);
+    XCTAssertEqualObjects([self receivedLevelsForKeys:@[self.additionalKey]], @[@"notice"]);
+}
+
+- (void)testRestoredProductionPresetSurvivesRejectedActivationUntilAnotherKeyActivates
+{
+    AMAAppMetricaConfiguration *saved = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:apiKey];
+    saved.logsEnabled = NO;
+    AMASavedAppMetricaConfigRepository *repository = [[AMASavedAppMetricaConfigRepository alloc]
+        initWithPersistentConfiguration:self.metricaConfiguration.persistent];
+    [repository saveConfiguration:[[AMAAppMetricaConfiguration alloc] initWithJSON:saved.JSON] refreshTTL:YES];
+
+    // Without an explicit NO the module's info messages would be visible.
+    [AMALogFacade setChannel:@"AppMetricaCore" enabled:YES];
+    @try {
+        [AMAAppMetricaMock activate];
+        XCTAssertTrue([AMAAppMetricaMock isReporterCreatedForAPIKey:apiKey]);
+        XCTAssertEqualObjects([self receivedLevelsForKeys:@[apiKey]], @[]);
+
+        AMAAppMetricaConfiguration *same = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:apiKey];
+        same.logsEnabled = YES;
+        [AMAAppMetricaMock activateWithConfiguration:same];
+        XCTAssertFalse([AMAAppMetricaMock isActivatedAsMain]);
+        XCTAssertEqualObjects([self receivedLevelsForKeys:@[apiKey]], @[]);
+    } @finally {
+        [AMALogFacade setChannel:@"AppMetricaCore" enabled:NO];
+    }
+
+    AMAAppMetricaConfiguration *next = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:self.additionalKey];
+    next.logsEnabled = YES;
+    [AMAAppMetricaMock activateWithConfiguration:next];
+    XCTAssertTrue([AMAAppMetricaMock isActivatedAsMain]);
+    // A fresh reporter logs at info, which only the new activation allows.
+    NSArray *levels = [self receivedLevelsForKeys:@[self.additionalKey, NSUUID.UUID.UUIDString]];
+    XCTAssertEqualObjects(levels, (@[@"notice", @"info"]));
 }
 
 @end

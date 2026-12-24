@@ -1,5 +1,6 @@
 
 #import <AppMetricaFMDB/AppMetricaFMDB.h>
+#import "AMAFMDBLogging.h"
 #import <unistd.h>
 
 #if FMDB_SQLITE_STANDALONE
@@ -127,7 +128,7 @@
         return AMAFMDBReturnAutoreleased([dict copy]);
     }
     else {
-        NSLog(@"Warning: There seem to be no columns in this set.");
+        AMALogWarn(@"Warning: There seem to be no columns in this set.");
     }
     
     return nil;
@@ -155,7 +156,7 @@
         return dict;
     }
     else {
-        NSLog(@"Warning: There seem to be no columns in this set.");
+        AMALogWarn(@"Warning: There seem to be no columns in this set.");
     }
     
     return nil;
@@ -182,25 +183,18 @@
 - (int)internalStepWithError:(NSError * _Nullable __autoreleasing *)outErr {
     int rc = sqlite3_step([_statement statement]);
     
-    if (SQLITE_BUSY == rc || SQLITE_LOCKED == rc) {
-        NSLog(@"%s:%d Database busy (%@)", __FUNCTION__, __LINE__, [_parentDB databasePath]);
-        NSLog(@"Database busy");
-        if (outErr) {
-            *outErr = [_parentDB lastError];
-        }
-    }
-    else if (SQLITE_DONE == rc || SQLITE_ROW == rc) {
+    if (SQLITE_DONE == rc || SQLITE_ROW == rc) {
         // all is well, let's return.
     }
-    else if (SQLITE_ERROR == rc) {
-        NSLog(@"Error calling sqlite3_step (%d: %s) rs", rc, sqlite3_errmsg([_parentDB sqliteHandle]));
+    else if (SQLITE_BUSY == rc || SQLITE_LOCKED == rc || SQLITE_ERROR == rc) {
+        AMALogError(@"Error calling sqlite3_step (%d: %s)", rc, sqlite3_errstr(rc));
         if (outErr) {
             *outErr = [_parentDB lastError];
         }
     }
     else if (SQLITE_MISUSE == rc) {
         // uh oh.
-        NSLog(@"Error calling sqlite3_step (%d: %s) rs", rc, sqlite3_errmsg([_parentDB sqliteHandle]));
+        AMALogError(@"Error calling sqlite3_step (%d: %s) rs", rc, sqlite3_errstr(rc));
         if (outErr) {
             if (_parentDB) {
                 *outErr = [_parentDB lastError];
@@ -216,7 +210,7 @@
     }
     else {
         // wtf?
-        NSLog(@"Unknown error calling sqlite3_step (%d: %s) rs", rc, sqlite3_errmsg([_parentDB sqliteHandle]));
+        AMALogError(@"Unknown error calling sqlite3_step (%d: %s) rs", rc, sqlite3_errstr(rc));
         if (outErr) {
             *outErr = [_parentDB lastError];
         }
@@ -242,7 +236,7 @@
         return [n intValue];
     }
     
-    NSLog(@"Warning: I could not find the column named '%@'.", columnName);
+    AMALogWarn(@"Warning: I could not find the column named '%@'.", columnName);
     
     return -1;
 }

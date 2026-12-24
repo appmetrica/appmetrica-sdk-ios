@@ -211,7 +211,7 @@ let package = Package(
         .target(target: .logSwift),
         .testTarget(
             target: .logSwift,
-            dependencies: [.logSwift, .log]
+            dependencies: [.logSwift, .log, .fmdb]
         ),
 
         //MARK: - AppMetrica Protobuf
@@ -351,7 +351,7 @@ let package = Package(
         ),
 
         //MARK: - AppMetrica FMDB
-        .target(target: .fmdb),
+        .target(target: .fmdb, dependencies: [.log]),
     ]
 )
 

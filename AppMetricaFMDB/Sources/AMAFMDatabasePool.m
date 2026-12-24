@@ -13,6 +13,7 @@
 #endif
 
 #import <AppMetricaFMDB/AppMetricaFMDB.h>
+#import "AMAFMDBLogging.h"
 
 typedef NS_ENUM(NSInteger, FMDBTransaction) {
     FMDBTransactionExclusive,
@@ -161,7 +162,7 @@ typedef NS_ENUM(NSInteger, FMDBTransaction) {
                 NSUInteger currentCount = [self->_databaseOutPool count] + [self->_databaseInPool count];
                 
                 if (currentCount >= self->_maximumNumberOfDatabasesToCreate) {
-                    NSLog(@"Maximum number of databases (%ld) has already been reached!", (long)currentCount);
+                    AMALogError(@"Maximum number of databases (%ld) has already been reached!", (long)currentCount);
                     return;
                 }
             }
@@ -193,7 +194,6 @@ typedef NS_ENUM(NSInteger, FMDBTransaction) {
             }
         }
         else {
-            NSLog(@"Could not open up the database at path %@", self->_path);
             db = 0x00;
         }
     }];
@@ -326,7 +326,7 @@ typedef NS_ENUM(NSInteger, FMDBTransaction) {
     return err;
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return [NSError errorWithDomain:@"AMAFMDatabase" code:0 userInfo:@{NSLocalizedDescriptionKey : errorMessage}];
 #endif
 }

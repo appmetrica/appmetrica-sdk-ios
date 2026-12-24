@@ -8,14 +8,21 @@ public enum LogConfigurationScope: Sendable {
     case global, channel(String)
 }
 
-/// Selects the layer to update. `.app` means the host app that integrates the SDK.
-/// Priority, highest first: app channel, global app, library channel, SDK defaults.
+/**
+ Selects the layer updated by SDK code. For each field or metadata key, priority is
+ app channel > global app > activation > library channel > SDK defaults.
+ */
+@_spi(AppMetricaInternal)
 public enum ConfigurationSource: Sendable {
+    /// Overrides provided by the host application.
     case app(LogConfigurationScope)
+    /// Settings applied during SDK activation.
+    case activation
+    /// Use only when a module needs different defaults. No channel setup is required.
     case library(channel: String)
 }
 
-/// A change to the configuration layer selected by `configure(source:_:)`.
+/// A change to the app settings selected by `configure(scope:_:)`.
 public enum LogSetting: Sendable {
     /// Overrides whether logging is enabled in this layer. Pass `nil` to inherit.
     case enabled(Bool?)

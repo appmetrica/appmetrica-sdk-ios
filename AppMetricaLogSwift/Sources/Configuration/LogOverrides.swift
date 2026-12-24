@@ -5,8 +5,9 @@ struct LogOverrides: Sendable, Equatable {
     var prefix = PrefixSetting.inherit
     var metadata: [String: String] = [:]
 
-    /// Updates this layer in order. Settings after `.reset` still take effect.
-    mutating func update(_ settings: [LogSetting]) {
+    /// Applies settings in order, including those after a reset. Returns whether this layer changed.
+    mutating func update(_ settings: [LogSetting]) -> Bool {
+        let previous = self
         for setting in settings {
             switch setting {
             case .enabled(let value): enabled = value
@@ -17,6 +18,7 @@ struct LogOverrides: Sendable, Equatable {
             case .reset: self = LogOverrides()
             }
         }
+        return self != previous
     }
 
     /// Applies this layer's overrides to the settings inherited from lower-priority layers.

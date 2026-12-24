@@ -2,22 +2,33 @@
 
 Configure diagnostic logs that the [AppMetrica SDK](../README.md) routes through `LogSystem` from Swift and Objective-C. By default, `LogSystem` writes only to Apple's unified log (OSLog, subsystem `io.appmetrica`): no stderr output, no files.
 
-FMDB writes some errors directly to `NSLog`, including failures to open a database. These messages bypass `LogSystem`. Logging settings do not affect analytics events or crash reports.
+Database diagnostics use the `AppMetricaFMDB` channel. Enabling additional diagnostics does not turn on SQL tracing. Logging settings do not affect analytics events or crash reports.
 
 ## Quick start
 
-Add the `AppMetricaLogSwift` product to your [app target](../README.md#installation). Configure `LogSystem.shared` **before activating AppMetrica**. For example, to troubleshoot the network module:
+For SDK-wide diagnostics, set `areLogsEnabled` (`logsEnabled` in Objective-C) on your main configuration before activation:
+
+```swift
+configuration.areLogsEnabled = true
+AppMetrica.activate(with: configuration)
+```
+
+`true` selects `.development`; explicitly setting `false` selects `.production`, not silence. Leave the property unset to inherit module defaults.
+
+The main reporter inherits this flag. Set `areLogsEnabled = true` on an additional reporter to log its app event lifecycle at `.notice` instead of `.info` without changing SDK-wide levels. This makes those messages eligible at `.production`; channel and output filters still apply. Both levels can include event names and parameters in the system log. Do not include sensitive data in events.
+
+For finer control, add the `AppMetricaLogSwift` product to your [app target](../README.md#installation) and configure `LogSystem.shared` before activation. For example, to troubleshoot the network module:
 
 ```swift
 import AppMetricaLogSwift
 
 let logs = LogSystem.shared
-logs.configure(source: .app(.global), .levels(.production))
-logs.configure(source: .app(.channel("AppMetricaNetwork")), .levels(.all))
+logs.configure(scope: .global, .levels(.production))
+logs.configure(scope: .channel("AppMetricaNetwork"), .levels(.all))
 logs.setOutputs([ConsoleOutput()], mode: .append)
 ```
 
-This enables every level for the network channel and keeps other channels at production levels unless the app overrides them. Accepted entries also go to stderr. To mute all channels routed through `LogSystem`, call `logs.setLoggingEnabled(false)`; pass `true` to resume without losing settings or outputs. `AppMetricaConfiguration.logsEnabled` selects the Core channel preset and controls database error logging; it is not an SDK-wide mute.
+This enables every level for the network channel and keeps other channels at production levels unless the app overrides them. Accepted entries also go to stderr. To mute all channels, call `logs.setLoggingEnabled(false)`; pass `true` to resume without losing settings or outputs.
 
 ## Choose which entries to log
 
@@ -28,13 +39,13 @@ This enables every level for the network channel and keeps other channels at pro
 | `.all` / `.none` | Every level (including `.verbose` and `.debug`) / no levels |
 | `[.warning, .fatal]` | Exactly those levels, not a severity threshold |
 
-Settings take precedence **per field**: app channel → global app → library channel → SDK default. An output can filter entries further, but cannot restore a level the channel rejected.
+Use `.global` for all channels or `.channel(name)` for one. For each setting, a channel override takes precedence over a global override. Both take precedence over `areLogsEnabled` (levels only), then module defaults and finally SDK defaults. Outputs can further filter only the entries that pass the channel's checks.
 
 ```swift
 let logs = LogSystem.shared
-let network = ConfigurationSource.app(.channel("AppMetricaNetwork"))
-logs.configure(source: network, .prefix(.set("Network")), .metadata(["build": "beta"]))
-logs.configure(source: network, .inheritLevels) // Inherit levels; keep prefix and metadata.
+let network = LogConfigurationScope.channel("AppMetricaNetwork")
+logs.configure(scope: network, .prefix(.set("Network")), .metadata(["build": "beta"]))
+logs.configure(scope: network, .inheritLevels) // Inherit levels; keep prefix and metadata.
 ```
 
 Metadata merges by key; values on the entry win. Use `.enabled(false)` to mute one channel, `.prefix(.clear)` to suppress an inherited prefix, or `.reset` to discard all overrides in the selected layer. See [all settings and reset options](Sources/Configuration/LogSetting.swift).
@@ -115,7 +126,7 @@ struct SwiftLogOutput: LogOutput {
 
 func routeSDKLogs(to appLogger: Logging.Logger) {
     let logs = LogSystem.shared
-    logs.configure(source: .app(.global), .levels(.all))
+    logs.configure(scope: .global, .levels(.all))
     logs.setOutputs([SwiftLogOutput(logger: appLogger)], mode: .replaceAll)
 }
 ```

@@ -1,4 +1,5 @@
 #import <AppMetricaFMDB/AppMetricaFMDB.h>
+#import "AMAFMDBLogging.h"
 #import <unistd.h>
 #import <objc/runtime.h>
 
@@ -78,7 +79,6 @@ NS_ASSUME_NONNULL_END
         _databasePath               = [path copy];
         _openResultSets             = [[NSMutableSet alloc] init];
         _db                         = nil;
-        _logsErrors                 = YES;
         _crashOnErrors              = NO;
         _maxBusyRetryTimeInterval   = 2;
         _isOpen                     = NO;
@@ -132,7 +132,7 @@ NS_ASSUME_NONNULL_END
         for (NSUInteger i = 0; i < 3; i++) {
             SInt32 component = [components[i] intValue];
             if (component > 15) {
-                NSLog(@"FMDBVersion is invalid: Please use FMDBUserVersion instead.");
+                AMALogWarn(@"FMDBVersion is invalid: Please use FMDBUserVersion instead.");
                 component = 15;
             }
             FMDBVersionVal = FMDBVersionVal << 4 | component;
@@ -192,7 +192,7 @@ NS_ASSUME_NONNULL_END
 
     int err = sqlite3_open([self sqlitePath], (sqlite3**)&_db );
     if(err != SQLITE_OK) {
-        NSLog(@"error opening!: %d", err);
+        AMALogError(@"Could not open database (%d): %s", err, sqlite3_errstr(err));
         return NO;
     }
     
@@ -226,7 +226,7 @@ NS_ASSUME_NONNULL_END
     
     int err = sqlite3_open_v2([self sqlitePath], (sqlite3**)&_db, flags, [vfsName UTF8String]);
     if(err != SQLITE_OK) {
-        NSLog(@"error opening!: %d", err);
+        AMALogError(@"Could not open database (%d): %s", err, sqlite3_errstr(err));
         return NO;
     }
     
@@ -239,7 +239,7 @@ NS_ASSUME_NONNULL_END
     
     return YES;
 #else
-    NSLog(@"openWithFlags requires SQLite 3.5");
+    AMALogError(@"openWithFlags requires SQLite 3.5");
     return NO;
 #endif
 }
@@ -265,7 +265,7 @@ NS_ASSUME_NONNULL_END
                 triedFinalizingOpenStatements = YES;
                 sqlite3_stmt *pStmt;
                 while ((pStmt = sqlite3_next_stmt(_db, nil)) !=0) {
-                    NSLog(@"Closing leaked statement");
+                    AMALogWarn(@"Closing leaked statement");
                     sqlite3_finalize(pStmt);
                     pStmt = 0x00;
                     retry = YES;
@@ -273,7 +273,7 @@ NS_ASSUME_NONNULL_END
             }
         }
         else if (SQLITE_OK != rc) {
-            NSLog(@"error closing!: %d", rc);
+            AMALogError(@"Could not close database (%d): %s", rc, sqlite3_errstr(rc));
         }
     }
     while (retry);
@@ -310,7 +310,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
         int requestedSleepInMillseconds = (int) arc4random_uniform(50) + 50;
         int actualSleepInMilliseconds = sqlite3_sleep(requestedSleepInMillseconds);
         if (actualSleepInMilliseconds != requestedSleepInMillseconds) {
-            NSLog(@"WARNING: Requested sleep of %i milliseconds, but SQLite returned %i. Maybe SQLite wasn't built with HAVE_USLEEP=1?", requestedSleepInMillseconds, actualSleepInMilliseconds);
+            AMALogWarn(@"WARNING: Requested sleep of %i milliseconds, but SQLite returned %i. Maybe SQLite wasn't built with HAVE_USLEEP=1?", requestedSleepInMillseconds, actualSleepInMilliseconds);
         }
         return 1;
     }
@@ -344,15 +344,13 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
 // but for folks who don't bother noticing that the interface to FMDatabase changed,
 // we'll still implement the method so they don't get suprise crashes
 - (int)busyRetryTimeout {
-    NSLog(@"%s:%d", __FUNCTION__, __LINE__);
-    NSLog(@"FMDB: busyRetryTimeout no longer works, please use maxBusyRetryTimeInterval");
+    AMALogWarn(@"FMDB: busyRetryTimeout no longer works, please use maxBusyRetryTimeInterval");
     return -1;
 }
 
 - (void)setBusyRetryTimeout:(int)i {
 #pragma unused(i)
-    NSLog(@"%s:%d", __FUNCTION__, __LINE__);
-    NSLog(@"FMDB: setBusyRetryTimeout does nothing, please use setMaxBusyRetryTimeInterval:");
+    AMALogWarn(@"FMDB: setBusyRetryTimeout does nothing, please use setMaxBusyRetryTimeInterval:");
 }
 
 #pragma mark Result set functions
@@ -409,7 +407,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
 
 - (void)setCachedStatement:(AMAFMStatement*)statement forQuery:(NSString*)query {
     if (!query) {
-        NSLog(@"API misuse, -[FMDatabase setCachedStatement:forQuery:] query must not be nil");
+        AMALogWarn(@"API misuse, -[FMDatabase setCachedStatement:forQuery:] query must not be nil");
         return;
     }
     
@@ -445,8 +443,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
     int rc = sqlite3_rekey(_db, [keyData bytes], (int)[keyData length]);
     
     if (rc != SQLITE_OK) {
-        NSLog(@"error on rekey: %d", rc);
-        NSLog(@"%@", [self lastErrorMessage]);
+        AMALogError(@"Could not rekey database (%d): %s", rc, sqlite3_errstr(rc));
     }
     
     return (rc == SQLITE_OK);
@@ -524,7 +521,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
     AMAFMResultSet *rs = [self executeQuery:@"PRAGMA cipher_version"];
 
     if ([rs next]) {
-        NSLog(@"SQLCipher version: %@", rs.resultDictionary[@"cipher_version"]);
+        AMALogInfo(@"SQLCipher version: %@", rs.resultDictionary[@"cipher_version"]);
         
         [rs close];
         return YES;
@@ -542,7 +539,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
 }
 
 - (void)warnInUse {
-    NSLog(@"The FMDatabase %@ is currently in use.", self);
+    AMALogWarn(@"The FMDatabase %@ is currently in use.", self);
     
 #ifndef NS_BLOCK_ASSERTIONS
     if (_crashOnErrors) {
@@ -556,7 +553,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
     
     if (!_isOpen) {
         
-        NSLog(@"The FMDatabase %@ is not open.", self);
+        AMALogError(@"The FMDatabase %@ is not open.", self);
         
 #ifndef NS_BLOCK_ASSERTIONS
         if (_crashOnErrors) {
@@ -851,7 +848,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
     AMAFMResultSet *rs         = 0x00;
     
     if (_traceExecution && sql) {
-        NSLog(@"%@ executeQuery: %@", self, sql);
+        AMALogNotify(@"%@ executeQuery: %@", self, sql);
     }
     
     if (_shouldCacheStatements) {
@@ -864,10 +861,10 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
         rc = sqlite3_prepare_v2(_db, [sql UTF8String], -1, &pStmt, 0);
         
         if (SQLITE_OK != rc) {
-            if (_logsErrors) {
-                NSLog(@"DB Error: %d \"%@\"", [self lastErrorCode], [self lastErrorMessage]);
-                NSLog(@"DB Query: %@", sql);
-                NSLog(@"DB Path: %@", _databasePath);
+            // SQLite's detailed error can contain SQL literals. Keep it behind the trace opt-in.
+            AMALogWarn(@"Failed to prepare statement (%d): %s", rc, sqlite3_errstr(rc));
+            if (_traceExecution) {
+                AMALogNotify(@"DB Error: %@, path: %@", [self lastErrorMessage], _databasePath);
             }
             
             if (_crashOnErrors) {
@@ -931,7 +928,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
             NSString *parameterName = [[NSString alloc] initWithFormat:@":%@", dictionaryKey];
 
             if (_traceExecution) {
-                NSLog(@"%@ = %@", parameterName, [dictionaryArgs objectForKey:dictionaryKey]);
+                AMALogNotify(@"%@ = %@", parameterName, [dictionaryArgs objectForKey:dictionaryKey]);
             }
 
             // Get the index for the parameter name.
@@ -943,7 +940,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
                 // Standard binding from here.
                 int rc = [self bindObject:[dictionaryArgs objectForKey:dictionaryKey] toColumn:namedIdx inStatement:pStmt];
                 if (rc != SQLITE_OK) {
-                    NSLog(@"Error: unable to bind (%d, %s", rc, sqlite3_errmsg(_db));
+                    AMALogError(@"Unable to bind parameter (%d): %s", rc, sqlite3_errstr(rc));
                     sqlite3_finalize(pStmt);
                     pStmt = 0x00;
                     _isExecutingStatement = NO;
@@ -953,7 +950,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
                 idx++;
             }
             else {
-                NSLog(@"Could not find index for %@", dictionaryKey);
+                AMALogWarn(@"Could not find index for %@", dictionaryKey);
             }
         }
     }
@@ -972,10 +969,10 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
 
             if (_traceExecution) {
                 if ([obj isKindOfClass:[NSData class]]) {
-                    NSLog(@"data: %ld bytes", (unsigned long)[(NSData*)obj length]);
+                    AMALogNotify(@"data: %ld bytes", (unsigned long)[(NSData*)obj length]);
                 }
                 else {
-                    NSLog(@"obj: %@", obj);
+                    AMALogNotify(@"obj: %@", obj);
                 }
             }
 
@@ -983,7 +980,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
 
             int rc = [self bindObject:obj toColumn:idx inStatement:pStmt];
             if (rc != SQLITE_OK) {
-                NSLog(@"Error: unable to bind (%d, %s", rc, sqlite3_errmsg(_db));
+                AMALogError(@"Unable to bind parameter (%d): %s", rc, sqlite3_errstr(rc));
                 sqlite3_finalize(pStmt);
                 pStmt = 0x00;
                 _isExecutingStatement = NO;
@@ -993,7 +990,7 @@ static int FMDBDatabaseBusyHandler(void *f, int count) {
     }
 
     if (idx != queryCount) {
-        NSLog(@"Error: the bind count is not correct for the # of variables (executeQuery)");
+        AMALogError(@"Error: the bind count is not correct for the # of variables (executeQuery)");
         sqlite3_finalize(pStmt);
         pStmt = 0x00;
         _isExecutingStatement = NO;
@@ -1129,10 +1126,11 @@ int AMAFMDBExecuteBulkSQLCallback(void *theBlockAsVoid, int columns, char **valu
     
     rc = sqlite3_exec([self sqliteHandle], [sql UTF8String], block ? AMAFMDBExecuteBulkSQLCallback : nil, (__bridge void *)(block), &errmsg);
     
-    if (errmsg && [self logsErrors]) {
-        NSLog(@"Error inserting batch: %s", errmsg);
-    }
     if (errmsg) {
+        AMALogWarn(@"Failed to execute batch (%d): %s", rc, sqlite3_errstr(rc));
+        if (_traceExecution) {
+            AMALogNotify(@"Batch error: %s", errmsg);
+        }
         sqlite3_free(errmsg);
     }
     
@@ -1259,7 +1257,7 @@ static NSString *FMDBEscapeSavePointName(NSString *savepointName) {
     return [self executeUpdate:sql error:outErr withArgumentsInArray:nil orDictionary:nil orVAList:nil];
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return NO;
 #endif
 }
@@ -1273,7 +1271,7 @@ static NSString *FMDBEscapeSavePointName(NSString *savepointName) {
     return [self executeUpdate:sql error:outErr withArgumentsInArray:nil orDictionary:nil orVAList:nil];
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return NO;
 #endif
 }
@@ -1287,7 +1285,7 @@ static NSString *FMDBEscapeSavePointName(NSString *savepointName) {
     return [self executeUpdate:sql error:outErr withArgumentsInArray:nil orDictionary:nil orVAList:nil];
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return NO;
 #endif
 }
@@ -1319,7 +1317,7 @@ static NSString *FMDBEscapeSavePointName(NSString *savepointName) {
     return err;
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return [NSError errorWithDomain:@"AMAFMDatabase" code:0 userInfo:@{NSLocalizedDescriptionKey : errorMessage}];
 #endif
 }
@@ -1338,14 +1336,14 @@ static NSString *FMDBEscapeSavePointName(NSString *savepointName) {
 #if SQLITE_VERSION_NUMBER >= 3007006
     int err = sqlite3_wal_checkpoint_v2(_db, dbName, checkpointMode, logFrameCount, checkpointCount);
 #else
-    NSLog(@"sqlite3_wal_checkpoint_v2 unavailable before sqlite 3.7.6. Ignoring checkpoint mode: %d", mode);
+    AMALogWarn(@"sqlite3_wal_checkpoint_v2 unavailable before sqlite 3.7.6. Ignoring checkpoint mode: %d", checkpointMode);
     int err = sqlite3_wal_checkpoint(_db, dbName);
 #endif
     if(err != SQLITE_OK) {
         if (error) {
             *error = [self lastError];
         }
-        if (self.logsErrors) NSLog(@"%@", [self lastErrorMessage]);
+        AMALogWarn(@"Could not checkpoint database (%d): %s", err, sqlite3_errstr(err));
         if (self.crashOnErrors) {
             NSAssert(false, @"%@", [self lastErrorMessage]);
             abort();

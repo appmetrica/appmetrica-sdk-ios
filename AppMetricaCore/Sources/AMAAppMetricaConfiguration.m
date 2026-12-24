@@ -12,6 +12,7 @@
 @property (nonatomic, copy, readwrite) NSString *APIKey;
 @property (nonatomic, copy, nullable, readwrite) NSNumber *locationTrackingState;
 @property (nonatomic, copy, nullable, readwrite) NSNumber *dataSendingEnabledState;
+@property (nonatomic, copy, nullable, readwrite) NSNumber *logsEnabledState;
 @property (nonatomic, copy, nullable, readwrite) NSNumber *advertisingIdentifierTrackingEnabledState;
 
 @end
@@ -45,7 +46,7 @@
     _advertisingIdentifierTrackingEnabledState = nil;
     _accurateLocationTracking = NO;
     _customLocation = nil;
-    _logsEnabled = NO;
+    _logsEnabledState = nil;
     _sessionTimeout = kAMASessionValidIntervalInSecondsDefault;
     _dispatchPeriod = kAMADefaultDispatchPeriodSeconds;
     _maxReportsCount = kAMAAutomaticReporterDefaultMaxReportsCount;
@@ -93,6 +94,16 @@
     return self.locationTrackingState != nil ? [self.locationTrackingState boolValue] : YES;
 }
 
+- (void)setLogsEnabled:(BOOL)enabled
+{
+    self.logsEnabledState = @(enabled);
+}
+
+- (BOOL)areLogsEnabled
+{
+    return self.logsEnabledState.boolValue;
+}
+
 - (void)setDataSendingEnabled:(BOOL)enabled
 {
     self.dataSendingEnabledState = @(enabled);
@@ -132,7 +143,7 @@
     if (self.appVersion != nil) {
         cfg.appVersion = self.appVersion;
     }
-    cfg.logsEnabled = self.logsEnabled;
+    cfg.logsEnabledState = self.logsEnabledState;
     cfg.preloadInfo = [self.preloadInfo copy];
     cfg.revenueAutoTrackingEnabled = self.revenueAutoTrackingEnabled;
     cfg.appOpenTrackingEnabled = self.appOpenTrackingEnabled;
@@ -184,7 +195,9 @@
         return NO;
     }
     
-    if (self.logsEnabled != configuration.logsEnabled) {
+    if (self.logsEnabledState != configuration.logsEnabledState &&
+        !(self.logsEnabledState && configuration.logsEnabledState &&
+          [self.logsEnabledState isEqualToNumber:configuration.logsEnabledState])) {
         return NO;
     }
     

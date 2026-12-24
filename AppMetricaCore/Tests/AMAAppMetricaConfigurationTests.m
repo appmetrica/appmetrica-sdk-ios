@@ -16,6 +16,39 @@ describe(@"AMAAppMetricaConfiguration", ^{
     
     NSString *apiKey = @"550e8400-e29b-41d4-a716-446655440000";
     
+    context(@"Logging preferences", ^{
+        it(@"preserves inheritance and explicit presets across copies and JSON round trips", ^{
+            AMAAppMetricaConfiguration *config = [[AMAAppMetricaConfiguration alloc] initWithAPIKey:apiKey];
+            AMAAppMetricaConfiguration *inherited = [config copy];
+            [[inherited.logsEnabledState should] beNil];
+            [[config.JSON[kAMALogsEnabledState] should] beNil];
+            AMAAppMetricaConfiguration *restored = [[AMAAppMetricaConfiguration alloc] initWithJSON:config.JSON];
+            [[restored.logsEnabledState should] beNil];
+
+            for (NSNumber *value in @[@NO, @YES]) {
+                config.logsEnabled = value.boolValue;
+                [[theValue([config isEqualToConfiguration:inherited]) should] beNo];
+                [[theValue([inherited isEqualToConfiguration:config]) should] beNo];
+                AMAAppMetricaConfiguration *copy = [config copy];
+                [[copy.logsEnabledState should] equal:value];
+                restored = [[AMAAppMetricaConfiguration alloc] initWithJSON:copy.JSON];
+                [[restored.logsEnabledState should] equal:value];
+                [[theValue(restored.areLogsEnabled) should] equal:value];
+            }
+        });
+        it(@"inherits legacy false and prefers the new state when both keys exist", ^{
+            NSMutableDictionary *json = [@{ kAMAAPIKey: apiKey, kAMALogsEnabled: @NO } mutableCopy];
+            AMAAppMetricaConfiguration *config = [[AMAAppMetricaConfiguration alloc] initWithJSON:json];
+            [[config.logsEnabledState should] beNil];
+            json[kAMALogsEnabled] = @YES;
+            config = [[AMAAppMetricaConfiguration alloc] initWithJSON:json];
+            [[config.logsEnabledState should] equal:@YES];
+            json[kAMALogsEnabledState] = @NO;
+            config = [[AMAAppMetricaConfiguration alloc] initWithJSON:json];
+            [[config.logsEnabledState should] equal:@NO];
+        });
+    });
+
     context(@"Defaults", ^{
         context(@"Bool", ^{
             it(@"Should have enabled revenue auto tracking", ^{
@@ -307,7 +340,7 @@ describe(@"AMAAppMetricaConfiguration", ^{
                 [[json[kAMARevenueAutoTrackingEnabled] should] equal:@(YES)];
                 [[json[kAMADispatchPeriod] should] equal:@(dispatchPeriod)];
                 [[json[kAMASessionTimeout] should] equal:@(sessionTimeout)];
-                [[json[kAMALogsEnabled] should] equal:@(YES)];
+                [[json[kAMALogsEnabledState] should] equal:@(YES)];
                 [[json[kAMAAppVersion] should] equal:appVersion];
                 [[json[kAMAUserProfileID] should] equal:userProfileID];
                 [[json[kAMAAppBuildNumber] should] equal:appBuildNumber];

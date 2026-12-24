@@ -1,6 +1,5 @@
 
 #import "AMACore.h"
-#import "AMAAppMetrica+Internal.h"
 #import "AMAAppMetricaConfigurationManager.h"
 #import "AMAConfigForAnonymousActivationProvider.h"
 #import "AMAMetricaConfiguration.h"
@@ -12,7 +11,6 @@
 #import "AMAMetricaParametersScanner.h"
 #import "AMAErrorLogger.h"
 #import "AMADispatchStrategiesContainer.h"
-#import "AMADatabaseQueueProvider.h"
 #import "AMADefaultAnonymousConfigProvider.h"
 #import "AMAAppMetricaLibraryAdapterConfiguration+Internal.h"
 #import "AMAPermissionResolving.h"
@@ -88,7 +86,7 @@
     if (configuration == nil) {
         return;
     }
-    [self importLogConfiguration:configuration];
+    [AMALogFacade applyActivationLogsEnabled:configuration.logsEnabledState];
     
     BOOL isAnonymous = [AMAActivationTypeResolver isAnonymousConfiguration:configuration];
     
@@ -247,14 +245,6 @@
             [AMAErrorLogger logInvalidCustomAppBuildNumberError];
         }
     }
-}
-
-- (void)importLogConfiguration:(AMAAppMetricaConfiguration *)configuration
-{
-    [AMAAppMetrica setLogs:configuration.areLogsEnabled];
-    [self.executor execute:^{
-        [AMADatabaseQueueProvider sharedInstance].logsEnabled = configuration.areLogsEnabled;
-    }];
 }
 
 - (void)setPreloadInfo:(AMAAppMetricaPreloadInfo *)preloadInfo

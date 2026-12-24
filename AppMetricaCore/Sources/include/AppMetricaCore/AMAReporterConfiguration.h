@@ -44,7 +44,7 @@ NS_SWIFT_NAME(ReporterConfiguration)
  */
 @property (nonatomic, assign, readonly) NSUInteger maxReportsCount;
 
-/** Logging activation status.
+/** Whether this reporter logs app event diagnostics at notice instead of info.
  */
 @property (nonatomic, assign, readonly, getter=areLogsEnabled) BOOL logsEnabled;
 
@@ -111,9 +111,16 @@ NS_SWIFT_NAME(MutableReporterConfiguration)
  */
 @property (nonatomic, assign) NSUInteger maxReportsCount;
 
-/** Enables/disables logging.
+/**
+ Controls app event diagnostics for this reporter only.
 
- By default logging is disabled.
+ YES promotes these diagnostics from info to notice, which production levels include.
+ NO (default) keeps them at info; it does not mute them.
+
+ This does not change SDK-wide log levels. Channel and output filters still apply.
+
+ Event diagnostics can include event names and parameters in the system log.
+ Do not include sensitive data in events.
  */
 @property (nonatomic, assign, getter=areLogsEnabled) BOOL logsEnabled;
 

@@ -8,6 +8,7 @@
 #import "AMAMetricaPersistentConfiguration.h"
 #import "AMAStartupParametersConfiguration.h"
 #import "AMAReporterConfiguration+Internal.h"
+#import "AMAEventLogger.h"
 #import "AMADatabaseFactory.h"
 #import "AMADatabaseProtocol.h"
 #import "AMAKeyValueStorageProvidersFactory.h"
@@ -229,13 +230,30 @@ static NSString *const kAMAMetricaFallbackPrefix = @"fallback-keychain";
     [self.database resetDetectedInconsistencyDescription];
 }
 
+// Update the per-key logger under reporterConfigurationLock so event delivery needs no configuration lookup.
+- (void)updateEventLoggerForApiKey:(NSString *)apiKey
+{
+    AMAReporterConfiguration *configuration = [_appConfiguration.APIKey isEqual:apiKey]
+        ? _appConfiguration
+        : _apiConfigs[apiKey];
+    [AMAEventLogger sharedInstanceForApiKey:apiKey].logsEnabled = configuration.areLogsEnabled;
+}
+
 - (void)setAppConfiguration:(AMAReporterConfiguration *)appConfiguration
 {
     @synchronized (self.reporterConfigurationLock) {
         AMAReporterConfiguration *validConfiguration = [self validConfigurationForConfiguration:appConfiguration];
         AMALogBacktrace(@"Update app config '%@': old: %@, new: %@, validated: %@",
                                 appConfiguration.APIKey, _appConfiguration, appConfiguration, validConfiguration);
+        NSString *previousKey = _appConfiguration.APIKey;
         _appConfiguration = [validConfiguration copy];
+        if (previousKey != nil && ![previousKey isEqual:_appConfiguration.APIKey]) {
+            // The previous main key now falls back to its manual configuration, if any.
+            [self updateEventLoggerForApiKey:previousKey];
+        }
+        if (_appConfiguration.APIKey != nil) {
+            [self updateEventLoggerForApiKey:_appConfiguration.APIKey];
+        }
     }
 }
 
@@ -267,6 +285,7 @@ static NSString *const kAMAMetricaFallbackPrefix = @"fallback-keychain";
             AMALogInfo(@"Update reporter config: old: %@, new: %@, validated: %@",
                                _apiConfigs[configuration.APIKey], configuration, validConfiguration);
             _apiConfigs[configuration.APIKey] = [validConfiguration copy];
+            [self updateEventLoggerForApiKey:configuration.APIKey];
         }
     }
 }

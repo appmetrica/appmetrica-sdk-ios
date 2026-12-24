@@ -9,7 +9,7 @@
 #import "AMALocationManager.h"
 #import "AMADispatchStrategiesContainer.h"
 #import "AMAConfigForAnonymousActivationProvider.h"
-#import "AMADatabaseQueueProvider.h"
+#import <AppMetricaLog/AppMetricaLog.h>
 #import "AMAMetricaPersistentConfiguration.h"
 #import "AMAMetricaInMemoryConfiguration.h"
 #import <AppMetricaTestUtils/AppMetricaTestUtils.h>
@@ -299,13 +299,14 @@ describe(@"AMAAppMetricaConfigurationManager", ^{
                                        withArguments:@(YES), theValue(NO)];
             [configManager updateMainConfiguration:mockConfig            activatedAnonymously:NO];
         });
-        it(@"should update log configuration", ^{
-            [mockConfig stub:@selector(areLogsEnabled) andReturn:theValue(YES)];
-            
-            [[AMAAppMetrica should] receive:@selector(setLogs:) withArguments:theValue(YES)];
-            [[[AMADatabaseQueueProvider sharedInstance] should] receive:@selector(setLogsEnabled:) withArguments:theValue(YES)];
-            
-            [configManager updateMainConfiguration:mockConfig            activatedAnonymously:NO];
+        it(@"applies explicit SDK levels at activation", ^{
+            [mockConfig stub:@selector(logsEnabledState) andReturn:@YES];
+            [[AMALogFacade should] receive:@selector(applyActivationLogsEnabled:) withArguments:@YES];
+            [configManager updateMainConfiguration:mockConfig activatedAnonymously:YES];
+        });
+        it(@"clears the previous preset when the main configuration inherits module defaults", ^{
+            [[AMALogFacade should] receive:@selector(applyActivationLogsEnabled:) withArguments:KWNull.null];
+            [configManager updateMainConfiguration:mockConfig activatedAnonymously:NO];
         });
         it(@"should handle configuration update", ^{
             [[strategiesContainerMock should] receive:@selector(handleConfigurationUpdate)];
@@ -313,7 +314,7 @@ describe(@"AMAAppMetricaConfigurationManager", ^{
             [configManager updateMainConfiguration:mockConfig            activatedAnonymously:NO];
         });
         it(@"should not update configuration if nil is passed", ^{
-            [[AMAAppMetrica shouldNot] receive:@selector(setLogs:)];
+            [[AMALogFacade shouldNot] receive:@selector(applyActivationLogsEnabled:)];
             [[strategiesContainerMock shouldNot] receive:@selector(handleConfigurationUpdate)];
             
             [configManager updateMainConfiguration:nil            activatedAnonymously:NO];
@@ -324,6 +325,7 @@ describe(@"AMAAppMetricaConfigurationManager", ^{
         AMAReporterConfiguration *__block mockReporterConfig = nil;
         beforeEach(^{
             mockReporterConfig = [AMAReporterConfiguration nullMock];
+            [[AMALogFacade shouldNot] receive:@selector(applyActivationLogsEnabled:)];
         });
         it(@"should update data sending configuration with undefined restriction if data sending is disabled", ^{
             [mockReporterConfig stub:@selector(APIKey) andReturn:apiKey];

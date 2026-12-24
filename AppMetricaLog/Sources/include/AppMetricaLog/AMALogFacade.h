@@ -19,6 +19,14 @@ NS_SWIFT_NAME(LogFacade)
 
 + (instancetype)sharedLog;
 
+/// Applies the main SDK activation preset below explicit app settings. Pass nil to restore module defaults.
++ (void)applyActivationLogsEnabled:(nullable NSNumber *)enabled
+    NS_SWIFT_UNAVAILABLE("Use LogSystem.configure(scope:_:) instead.");
+
+/// Sets a module's default levels: YES for development, NO for production. Neither mutes the channel.
++ (void)setChannel:(AMALogChannel)channel enabled:(BOOL)enabled
+    NS_SWIFT_UNAVAILABLE("Use LogSystem.configure(scope:_:) instead.");
+
 /// Configure the shared SDK logger before activation. The writer receives channel,
 /// level, timestamp, message, metadata, file, function and line.
 /// Each registration calls its filter and writer asynchronously on the same serial queue.
@@ -45,6 +53,17 @@ NS_SWIFT_NAME(LogFacade)
                        line:(NSUInteger)line
                addBacktrace:(BOOL)addBacktrace
                     message:(NSString *)message;
+
+/// Builds the message only when needed.
+/// The block runs synchronously on the calling thread, at most once.
+- (void)logMessageToChannel:(AMALogChannel)channel
+                      level:(AMALogLevel)level
+                       file:(const char *)file
+                   function:(const char *)function
+                       line:(NSUInteger)line
+               addBacktrace:(BOOL)addBacktrace
+            messageProvider:(NSString * (NS_NOESCAPE ^)(void))messageProvider
+    NS_SWIFT_UNAVAILABLE("Use Logger instead.");
 
 - (void)reportAssertionFailureToChannel:(AMALogChannel)channel
                                    file:(const char *)file

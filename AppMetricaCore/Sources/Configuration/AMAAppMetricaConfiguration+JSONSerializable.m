@@ -22,6 +22,7 @@ NSString *const kAMALongitude = @"longitude";
 NSString *const kAMASessionTimeout = @"session.timeout";
 NSString *const kAMAAppVersion = @"app.version";
 NSString *const kAMALogsEnabled = @"logs.enabled";
+NSString *const kAMALogsEnabledState = @"logs.enabled.state";
 NSString *const kAMAPreloadInfo = @"preload.info";
 NSString *const kAMARevenueAutoTrackingEnabled = @"revenue.auto.tracking.enabled";
 NSString *const kAMAAppOpenTrackingEnabled = @"app.open.tracking.enabled";
@@ -85,8 +86,14 @@ NSString *const kAMAAdvertisingIdentifierTracking = @"adv.tracking";
             self.sessionTimeout = [json[kAMASessionTimeout] unsignedIntegerValue];
         }
         
-        if (json[kAMALogsEnabled] != nil) {
-            self.logsEnabled = [json[kAMALogsEnabled] boolValue];
+        NSNumber *logsState = json[kAMALogsEnabledState];
+        if ([logsState isKindOfClass:NSNumber.class]) {
+            self.logsEnabled = logsState.boolValue;
+        }
+        // Legacy snapshots always stored a boolean. Only YES proves an explicit choice.
+        else if (logsState == nil && [json[kAMALogsEnabled] isKindOfClass:NSNumber.class] &&
+                 [json[kAMALogsEnabled] boolValue]) {
+            self.logsEnabled = YES;
         }
         
         NSDictionary *preloadInfo = json[kAMAPreloadInfo];
@@ -186,7 +193,7 @@ NSString *const kAMAAdvertisingIdentifierTracking = @"adv.tracking";
 
     json[kAMASessionTimeout] = @(self.sessionTimeout);
     json[kAMAAppVersion] = self.appVersion ?: [NSNull null];
-    json[kAMALogsEnabled] = @(self.areLogsEnabled);
+    json[kAMALogsEnabledState] = self.logsEnabledState;
     json[kAMAPreloadInfo] = self.preloadInfo ? [self.preloadInfo JSON] : [NSNull null];
     json[kAMARevenueAutoTrackingEnabled] = @(self.revenueAutoTrackingEnabled);
     json[kAMAAppOpenTrackingEnabled] = @(self.appOpenTrackingEnabled);

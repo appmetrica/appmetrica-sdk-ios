@@ -3,6 +3,16 @@
 
 @implementation AMALogFacade
 
++ (void)applyActivationLogsEnabled:(NSNumber *)enabled
+{
+    [AMASwiftLogBridge applyActivationLogsEnabled:enabled];
+}
+
++ (void)setChannel:(AMALogChannel)channel enabled:(BOOL)enabled
+{
+    [AMASwiftLogBridge setChannel:channel verbose:enabled];
+}
+
 + (void)installOutputWithIdentifier:(NSString *)identifier replacingOutputs:(BOOL)replace
                              filter:(AMALogFilterBlock)filter
                              writer:(AMALogWriterBlock)writer
@@ -67,6 +77,21 @@
         return [[NSString alloc] initWithFormat:format arguments:*arguments];
     }];
     va_end(args);
+}
+
+- (void)logMessageToChannel:(AMALogChannel)channel
+                      level:(AMALogLevel)level
+                       file:(const char *)file
+                   function:(const char *)function
+                       line:(NSUInteger)line
+               addBacktrace:(BOOL)addBacktrace
+            messageProvider:(NSString * (NS_NOESCAPE ^)(void))messageProvider
+{
+    if (messageProvider == nil) {
+        return;
+    }
+    [AMASwiftLogBridge writeChannel:channel level:level file:file function:function line:line
+                          backtrace:addBacktrace message:messageProvider];
 }
 
 - (void)reportAssertionFailureToChannel:(AMALogChannel)channel

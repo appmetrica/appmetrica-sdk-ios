@@ -77,9 +77,19 @@ public final class LogSystem: @unchecked Sendable {
         lock.withWriteLock { loggingEnabled = enabled }
     }
 
-    /// Updates the selected configuration layer. For each setting, an app channel override takes
-    /// precedence over a global app override, then a library channel setting, then the SDK default.
+    /// Configures all channels or a single channel. Channel settings take precedence over
+    /// global settings, and both override the SDK's activation and module defaults.
+    public func configure(scope: LogConfigurationScope, _ settings: LogSetting...) {
+        configure(source: .app(scope), settings: settings)
+    }
+
+    /// Updates the selected configuration layer on behalf of the SDK.
+    @_spi(AppMetricaInternal)
     public func configure(source: ConfigurationSource, _ settings: LogSetting...) {
+        configure(source: source, settings: settings)
+    }
+
+    private func configure(source: ConfigurationSource, settings: [LogSetting]) {
         lock.withWriteLock { configurationStore.update(source: source, settings: settings) }
     }
 

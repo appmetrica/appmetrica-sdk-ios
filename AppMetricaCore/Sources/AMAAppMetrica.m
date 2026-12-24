@@ -400,11 +400,6 @@ NSString *const kAMAAttributionSourceSingular = @"singular";
     return [self sharedImpl].userProfileID;
 }
 
-+ (void)setLogs:(BOOL)enabled
-{
-    [[self sharedLogConfigurator] setChannel:AMA_LOG_CHANNEL enabled:enabled];
-}
-
 + (void)setDataSendingEnabled:(BOOL)enabled
 {
     AMADataSendingRestriction restriction = enabled
@@ -670,19 +665,6 @@ NSString *const kAMAAttributionSourceSingular = @"singular";
         }
     });
     return reporter;
-}
-
-+ (AMALogConfigurator *)sharedLogConfigurator
-{
-    static AMALogConfigurator *logConfigurator = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        @autoreleasepool {
-            logConfigurator = [AMALogConfigurator new];
-            [logConfigurator setChannel:AMA_LOG_CHANNEL enabled:NO];
-        }
-    });
-    return logConfigurator;
 }
 
 + (void)subscribeForAutocollectedDataForApiKey:(NSString *)apiKey

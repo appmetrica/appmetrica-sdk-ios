@@ -128,7 +128,7 @@ final class LoggerTests: XCTestCase {
 
         let collector = LogCollector()
         let system = LogSystem(outputs: [BlockLogOutput(identifier: "collector") { collector.add($0) }])
-        system.configure(source: .app(.global), .levels(.all))
+        system.configure(scope: .global, .levels(.all))
         let logger = Logger(channel: "network", system: system)
         var expectedLines: [UInt] = []
         func record(_ write: Void, line: UInt = #line) { expectedLines.append(line) }

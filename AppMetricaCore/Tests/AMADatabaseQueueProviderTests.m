@@ -17,7 +17,6 @@ describe(@"AMADatabaseQueueProvider", ^{
 
     NSFileManager *__block fileManager = nil;
     AMAFMDatabaseQueue *__block databaseQueue = nil;
-    AMAFMDatabase *__block database = nil;
     AMAInternalEventsReporter *__block reporter = nil;
     AMADatabaseQueueProvider *__block provider = nil;
 
@@ -29,15 +28,7 @@ describe(@"AMADatabaseQueueProvider", ^{
         [fileManager stub:@selector(setAttributes:ofItemAtPath:error:) andReturn:theValue(YES)];
         [NSFileManager stub:@selector(defaultManager) andReturn:fileManager];
 
-        database = [AMAFMDatabase nullMock];
         databaseQueue = [AMAFMDatabaseQueue stubbedNullMockForInit:@selector(initWithPath:flags:)];
-        [databaseQueue stub:@selector(inDatabase:) withBlock:^id(NSArray *params) {
-            void (^block)(AMAFMDatabase *db) = params[0];
-            if (block != nil) {
-                block(database);
-            }
-            return nil;
-        }];
 
         reporter = [AMAInternalEventsReporter nullMock];
         [AMAAppMetrica stub:@selector(sharedInternalEventsReporter) andReturn:reporter];
@@ -82,28 +73,6 @@ describe(@"AMADatabaseQueueProvider", ^{
         [provider queueForPath:path];
     });
 
-    context(@"Logs", ^{
-        it(@"Should disable logs by default", ^{
-            [[database should] receive:@selector(setLogsErrors:) withArguments:theValue(NO)];
-            [provider queueForPath:path];
-        });
-        it(@"Should enable logs on queue creation", ^{
-            [[database should] receive:@selector(setLogsErrors:) withArguments:theValue(YES)];
-            provider.logsEnabled = YES;
-            [provider queueForPath:path];
-        });
-        it(@"Should enable logs after queue creation", ^{
-            [[database should] receive:@selector(setLogsErrors:) withArguments:theValue(YES)];
-            [provider queueForPath:path];
-            provider.logsEnabled = YES;
-        });
-        it(@"Should not set logs enabled twice", ^{
-            provider.logsEnabled = YES;
-            [provider queueForPath:path];
-            [[databaseQueue shouldNot] receive:@selector(inDatabase:)];
-            provider.logsEnabled = YES;
-        });
-    });
 });
 
 SPEC_END

@@ -1,7 +1,33 @@
-@testable import AppMetricaLogSwift
+@_spi(AppMetricaInternal) @testable import AppMetricaLogSwift
 import XCTest
 
 final class LogSystemTests: XCTestCase {
+
+    func testAppScopesAndSDKLayersResolveIndependently() {
+        let collector = LogCollector()
+        let output = BufferedLogOutput(BlockLogOutput(identifier: "test") { collector.add($0) })
+        let system = LogSystem(outputs: [output])
+        let logger = system.logger(channel: "network")
+        system.configure(scope: .channel("network"), .levels(.error))
+        system.configure(scope: .global, .metadata(["env": "app"]))
+        system.configure(source: .activation, .levels(.info), .prefix(.set("activation")))
+        system.configure(source: .library(channel: "network"), .levels(.debug), .prefix(.set("module")))
+
+        logger.info("filtered")
+        logger.error("channel")
+        system.configure(scope: .channel("network"), .inheritLevels)
+        logger.info("inherited")
+        system.configure(scope: .channel("network"), .metadata(["key": "channel"]))
+        system.configure(source: .activation, .reset)
+        logger.info("filtered")
+        logger.debug("restored")
+        output.flush()
+
+        let entries = collector.entries
+        XCTAssertEqual(entries.map(\.message), ["channel", "inherited", "restored"])
+        XCTAssertEqual(entries.map(\.prefix), ["activation", "activation", "module"])
+        XCTAssertEqual(entries.last?.metadata, ["env": "app", "key": "channel"])
+    }
 
     func testAppFilterAndWriterMayReenterSDKWithoutBlockingTheCaller() {
         for blockFilter in [true, false] {
@@ -121,7 +147,7 @@ final class LogSystemTests: XCTestCase {
             BlockLogOutput(identifier: id) { collector.add($0) }
         }
         system.setOutputs(outputs, mode: .replaceAll)
-        system.configure(source: .app(.channel("network")), .levels(.warning))
+        system.configure(scope: .channel("network"), .levels(.warning))
         emit(.error)
         XCTAssertEqual(messages, 1)
         XCTAssertEqual(fields, 1)
@@ -188,7 +214,8 @@ final class LogSystemTests: XCTestCase {
                     if i.isMultiple(of: 2) { system.setOutputs([secondary], mode: .append) }
                     else { system.removeOutput(identifier: secondary.identifier) }
                 case 1:
-                    system.configure(source: .app(.channel("stress")), .prefix(.set("p-\(i)")))
+                    system.configure(source: .activation, i.isMultiple(of: 2) ? .levels(.development) : .reset)
+                    system.configure(scope: .channel("stress"), .prefix(.set("p-\(i)")))
                 default:
                     logger.error("\(worker):\(i)")
                 }
@@ -253,7 +280,7 @@ final class LogSystemTests: XCTestCase {
         let system = LogSystem(outputs: outputs, clock: { clockCalls.increment(); return time },
                                backtrace: { traceCalls.increment(); return "trace" })
         let logger = system.logger(channel: "test")
-        system.configure(source: .app(.global), .levels(.all), .prefix(.set("SDK")),
+        system.configure(scope: .global, .levels(.all), .prefix(.set("SDK")),
                          .metadata(["module": "network", "tag": "configured"]))
         system.setLoggingEnabled(false)
         var evaluated = false

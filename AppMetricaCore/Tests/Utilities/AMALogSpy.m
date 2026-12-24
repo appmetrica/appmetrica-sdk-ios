@@ -131,6 +131,20 @@
                    function:(const char *)function
                        line:(NSUInteger)line
                addBacktrace:(BOOL)addBacktrace
+            messageProvider:(NSString * (NS_NOESCAPE ^)(void))messageProvider
+{
+    if ([NSThread currentThread] == self.recordingThread) {
+        [self logMessageToChannel:channel level:level file:file function:function line:line
+                     addBacktrace:addBacktrace format:@"%@", messageProvider()];
+    }
+}
+
+- (void)logMessageToChannel:(AMALogChannel)channel
+                      level:(AMALogLevel)level
+                       file:(const char *)file
+                   function:(const char *)function
+                       line:(NSUInteger)line
+               addBacktrace:(BOOL)addBacktrace
                       format:(NSString *)format, ...
 {
     if ([NSThread currentThread] != self.recordingThread) {

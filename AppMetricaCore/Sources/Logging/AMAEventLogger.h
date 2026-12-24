@@ -6,6 +6,10 @@
 
 @interface AMAEventLogger : NSObject
 
+/// App event diagnostics for this reporter default to info. YES promotes them to notice.
+/// SDK lifecycle diagnostics remain at info. Channel and output filters still apply.
+@property (atomic, assign) BOOL logsEnabled;
+
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 

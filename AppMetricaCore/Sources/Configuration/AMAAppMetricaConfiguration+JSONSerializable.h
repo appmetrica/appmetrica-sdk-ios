@@ -18,6 +18,7 @@ extern NSString *const kAMALongitude;
 extern NSString *const kAMASessionTimeout;
 extern NSString *const kAMAAppVersion;
 extern NSString *const kAMALogsEnabled;
+extern NSString *const kAMALogsEnabledState;
 extern NSString *const kAMAPreloadInfo;
 extern NSString *const kAMARevenueAutoTrackingEnabled;
 extern NSString *const kAMAAppOpenTrackingEnabled;

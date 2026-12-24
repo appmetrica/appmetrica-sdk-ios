@@ -40,24 +40,11 @@
     }
 }
 
-+ (AMALogConfigurator *)logConfigurator
-{
-    static AMALogConfigurator *logConfigurator = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        @autoreleasepool {
-            logConfigurator = [AMALogConfigurator new];
-        }
-    });
-    return logConfigurator;
-}
-
 + (instancetype)sharedInstance
 {
     static AMANetworkStrategyController *controller = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        [[[self class] logConfigurator] setChannel:AMA_LOG_CHANNEL enabled:NO];
         controller = [[[self class] alloc] init];
     });
     return controller;

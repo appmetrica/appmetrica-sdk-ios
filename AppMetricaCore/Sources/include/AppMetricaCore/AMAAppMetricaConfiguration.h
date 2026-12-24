@@ -124,9 +124,18 @@ NS_SWIFT_NAME(AppMetricaConfiguration)
  */
 @property (nonatomic, copy, nullable) NSString *appVersion;
 
-/** Enable/disable logging.
+/**
+ Controls additional diagnostic logging across the SDK.
 
- By default logging is disabled.
+ YES adds info and warning to the production levels and promotes the main reporter's
+ app event diagnostics from info to notice.
+ NO selects production levels (notice, error and fatal) and keeps those diagnostics at info.
+ Leaving the property unset preserves module defaults, although the getter returns NO.
+
+ The host app's LogSystem settings take precedence. Channel and output filters still apply.
+
+ Event diagnostics can include event names and parameters in the system log.
+ Do not include sensitive data in events.
  */
 @property (nonatomic, assign, getter=areLogsEnabled) BOOL logsEnabled;
 

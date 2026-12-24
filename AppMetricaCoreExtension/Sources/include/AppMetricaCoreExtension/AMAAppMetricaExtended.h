@@ -4,7 +4,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@class AMALogConfigurator;
 @class AMAEventPollingParameters;
 @class AMAServiceConfiguration;
 @class AMAAppMetricaLibraryAdapterConfiguration;
@@ -40,9 +39,6 @@ NS_SWIFT_NAME(reportLibraryAdapterAdRevenueRelatedEvent(name:parameters:onFailur
 + (void)setSessionExtras:(nullable NSData *)data
                   forKey:(NSString *)key NS_SWIFT_NAME(setSessionExtra(value:for:));
 + (void)clearSessionExtras;
-
-// Logging Configuration
-+ (AMALogConfigurator *)sharedLogConfigurator;
 
 // Anonymous activation
 + (void)setupLibraryAdapterConfiguration:(AMAAppMetricaLibraryAdapterConfiguration *)configuration;

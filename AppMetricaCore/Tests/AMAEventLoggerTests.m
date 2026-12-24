@@ -1,8 +1,7 @@
 
+#import <XCTest/XCTest.h>
 #import <AppMetricaKiwi/AppMetricaKiwi.h>
 #import "AMAEventLogger.h"
-#import "AMAMetricaConfiguration.h"
-#import "AMAReporterConfiguration.h"
 #import "AMAEvent.h"
 #import "AMALogSpy.h"
 
@@ -17,18 +16,11 @@ describe(@"AMAEventLogger", ^{
     NSNumber *const sessionOid = @23;
     NSUInteger const sequenceNumber = 42;
 
-    AMAMetricaConfiguration *__block configurationInstance = nil;
-    AMAReporterConfiguration *__block reporterConfiguration = nil;
     AMAEvent *__block event = nil;
     AMALogSpy *__block logSpy = nil;
     AMAEventLogger *__block logger = nil;
 
     beforeEach(^{
-        reporterConfiguration = [AMAReporterConfiguration nullMock];
-        configurationInstance = [AMAMetricaConfiguration nullMock];
-        [configurationInstance stub:@selector(configurationForApiKey:) andReturn:reporterConfiguration];
-        [AMAMetricaConfiguration stub:@selector(sharedInstance) andReturn:configurationInstance];
-
         event = [AMAEvent nullMock];
         [event stub:@selector(name) andReturn:eventName];
         [event stub:@selector(type) andReturn:theValue(eventType)];
@@ -43,11 +35,13 @@ describe(@"AMAEventLogger", ^{
     });
     afterEach(^{
         [AMALogFacade clearStubs];
-        [AMAMetricaConfiguration clearStubs];
     });
 
     AMALogMessageSpy *(^message)(NSString *) = ^(NSString *text) {
         return [AMALogMessageSpy messageWithText:text channel:@"AppMetricaCore" level:AMALogLevelInfo];
+    };
+    AMALogMessageSpy *(^notice)(NSString *) = ^(NSString *text) {
+        return [AMALogMessageSpy messageWithText:text channel:@"AppMetricaCore" level:AMALogLevelNotify];
     };
     NSString *(^textWithApiKeySuffix)(NSString *) = ^(NSString *text) {
         return [NSString stringWithFormat:@"%@ (apiKey: d9b4296b-xxxx-xxxx-xxxx-xxxxxxxxc4cc).", text];
@@ -55,7 +49,7 @@ describe(@"AMAEventLogger", ^{
     
     context(@"Log enabled", ^{
         beforeEach(^{
-            [reporterConfiguration stub:@selector(logsEnabled) andReturn:theValue(YES)];
+            logger.logsEnabled = YES;
         });
         NSString *(^suffixWithNullMetainfo)(NSString *, NSString *, NSString *) = ^(NSString *prefix,
                                                                                     NSString *eventName,
@@ -76,56 +70,61 @@ describe(@"AMAEventLogger", ^{
                 NSString *expectedText = suffixWithNullMetainfo(@"Client event is received:", 
                                                                 @"EVENT_NAME",
                                                                 [NSString stringWithFormat:@", parameters %@", params]);
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Profile event received", ^{
             it(@"Should log", ^{
                 [logger logProfileEventReceived];
                 NSString *expectedText = suffixWithNullMetainfo(@"Profile event is received:", nil, nil);
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
+        });
+        it(@"logs e-commerce events at notice", ^{
+            [logger logECommerceEventReceived];
+            NSString *expectedText = suffixWithNullMetainfo(@"E-Commerce event is received:", nil, nil);
+            [[logSpy.messages should] equal:@[ notice(expectedText) ]];
         });
         context(@"Revenue event received", ^{
             it(@"Should log", ^{
                 [logger logRevenueEventReceived];
                 NSString *expectedText = suffixWithNullMetainfo(@"Revenue event is received:", nil, nil);
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"AdRevenue event received", ^{
             it(@"Should log", ^{
                 [logger logAdRevenueEventReceived];
                 NSString *expectedText = suffixWithNullMetainfo(@"AdRevenue event is received:", nil, nil);
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Event built", ^{
             it(@"Should log", ^{
                 [logger logEventBuilt:event];
                 NSString *expectedText = suffixWithPopulatedlMetainfo(@"Client event is built:", @"EVENT_NAME");
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Event saved", ^{
             it(@"Should log", ^{
                 [logger logEventSaved:event];
                 NSString *expectedText = suffixWithPopulatedlMetainfo(@"Client event is saved to db:", @"EVENT_NAME");
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Event sent", ^{
             it(@"Should log", ^{
                 [logger logEventSent:event];
                 NSString *expectedText = suffixWithPopulatedlMetainfo(@"Client event is sent:", @"EVENT_NAME");
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Event purged", ^{
             it(@"Should log", ^{
                 [logger logEventPurged:event];
                 NSString *expectedText = suffixWithPopulatedlMetainfo(@"Client event is removed from db:", @"EVENT_NAME");
-                [[logSpy.messages should] equal:@[ message(expectedText) ]];
+                [[logSpy.messages should] equal:@[ notice(expectedText) ]];
             });
         });
         context(@"Different types", ^{
@@ -141,19 +140,23 @@ describe(@"AMAEventLogger", ^{
             };
             it(@"Should log client event", ^{
                 logEventSentWithType(AMAEventTypeClient);
-                [[logSpy.messages should] equal:@[ message(textForEventWithTypeName(@"Client")) ]];
+                [[logSpy.messages should] equal:@[ notice(textForEventWithTypeName(@"Client")) ]];
             });
             it(@"Should log profile event", ^{
                 logEventSentWithType(AMAEventTypeProfile);
-                [[logSpy.messages should] equal:@[ message(textForEventWithTypeName(@"Profile")) ]];
+                [[logSpy.messages should] equal:@[ notice(textForEventWithTypeName(@"Profile")) ]];
             });
             it(@"Should log revenue event", ^{
                 logEventSentWithType(AMAEventTypeRevenue);
-                [[logSpy.messages should] equal:@[ message(textForEventWithTypeName(@"Revenue")) ]];
+                [[logSpy.messages should] equal:@[ notice(textForEventWithTypeName(@"Revenue")) ]];
             });
             it(@"Should log adRevenue event", ^{
                 logEventSentWithType(AMAEventTypeAdRevenue);
-                [[logSpy.messages should] equal:@[ message(textForEventWithTypeName(@"AdRevenue")) ]];
+                [[logSpy.messages should] equal:@[ notice(textForEventWithTypeName(@"AdRevenue")) ]];
+            });
+            it(@"logs reported errors at notice", ^{
+                logEventSentWithType(AMAEventTypeProtobufError);
+                [[logSpy.messages should] equal:@[ notice(textForEventWithTypeName(@"Error")) ]];
             });
             it(@"Should log init event", ^{
                 logEventSentWithType(AMAEventTypeInit);
@@ -204,9 +207,6 @@ describe(@"AMAEventLogger", ^{
         });
     });
     context(@"Log disabled", ^{
-        beforeEach(^{
-            [reporterConfiguration stub:@selector(logsEnabled) andReturn:theValue(NO)];
-        });
         NSString *(^textForEvent)(NSString *, NSString *) = ^(NSString *typeName, NSString *action) {
             NSString *text =
                 [NSString stringWithFormat:@"%@ event is %@: eventOid 16, sessionOid 23, "
@@ -341,3 +341,62 @@ describe(@"AMAEventLogger", ^{
 });
 
 SPEC_END
+
+@interface AMAEventLogParameter : NSObject
+@property (nonatomic, assign) NSUInteger descriptionCount;
+@end
+
+@implementation AMAEventLogParameter
+
+- (NSString *)description
+{
+    self.descriptionCount++;
+    return @"value";
+}
+
+@end
+
+@interface AMAEventLoggerRoutingTests : XCTestCase
+@end
+
+@implementation AMAEventLoggerRoutingTests
+
+- (void)testOnlyOptedInReporterPassesProductionFiltering
+{
+    NSString *identifier = NSStringFromClass(self.class);
+    AMAEventLogger *first = [[AMAEventLogger alloc] initWithApiKey:NSUUID.UUID.UUIDString];
+    AMAEventLogger *second = [[AMAEventLogger alloc] initWithApiKey:NSUUID.UUID.UUIDString];
+    AMAEventLogParameter *parameter = [AMAEventLogParameter new];
+    NSDictionary *parameters = @{ @"key" : parameter };
+    first.logsEnabled = YES;
+    NSMutableArray *levels = [NSMutableArray array];
+    XCTestExpectation *finished = [self expectationWithDescription:@"queued event logs delivered"];
+    [AMALogFacade installOutputWithIdentifier:identifier replacingOutputs:NO
+                                      filter:^BOOL(NSString *channel, NSString *level) {
+        return [channel isEqualToString:@"AppMetricaCore"];
+    } writer:^(NSDictionary *record) {
+        if ([record[@"message"] isEqual:identifier]) {
+            [finished fulfill];
+        }
+        else if ([record[@"message"] containsString:identifier]) {
+            [levels addObject:record[@"level"]];
+        }
+    }];
+    @try {
+        [AMALogFacade applyActivationLogsEnabled:@NO];
+        [first logClientEventReceivedWithName:identifier parameters:nil];
+        [second logClientEventReceivedWithName:identifier parameters:parameters];
+        XCTAssertEqual(parameter.descriptionCount, 0u);
+        [AMALogFacade applyActivationLogsEnabled:@YES];
+        [second logClientEventReceivedWithName:identifier parameters:parameters];
+        XCTAssertEqual(parameter.descriptionCount, 1u);
+        AMALogErrorChannel(@"AppMetricaCore", @"%@", identifier);
+        [self waitForExpectations:@[finished] timeout:5];
+        XCTAssertEqualObjects(levels, (@[@"notice", @"info"]));
+    } @finally {
+        [AMALogFacade removeOutputWithIdentifier:identifier];
+        [AMALogFacade applyActivationLogsEnabled:nil];
+    }
+}
+
+@end

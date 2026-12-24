@@ -33,6 +33,21 @@ static NSUInteger const kAMAEventLogAPIKeyRequiredLength = 36;
     return self;
 }
 
+- (BOOL)isAppEventType:(AMAEventType)type
+{
+    switch (type) {
+        case AMAEventTypeClient:
+        case AMAEventTypeProtobufError:
+        case AMAEventTypeProfile:
+        case AMAEventTypeRevenue:
+        case AMAEventTypeECommerce:
+        case AMAEventTypeAdRevenue:
+            return YES;
+        default:
+            return NO;
+    }
+}
+
 - (NSString *)nameForEventType:(AMAEventType)type
 {
     switch (type) {
@@ -89,32 +104,14 @@ static NSUInteger const kAMAEventLogAPIKeyRequiredLength = 36;
     return description;
 }
 
-- (void)logAction:(NSString *)action 
-        eventType:(AMAEventType)eventType
-        eventName:(NSString *)eventName
-       parameters:(NSDictionary *)parameters
+- (AMALogLevel)logLevelForEventType:(AMAEventType)eventType
 {
-    NSString *description = [self eventDescriptionWithEventName:eventName
-                                                       eventOid:nil
-                                                     sessionOid:nil
-                                                 sequenceNumber:nil
-                                                     parameters:parameters];
-    [self logAction:action eventType:eventType description:description];
+    return self.logsEnabled && [self isAppEventType:eventType] ? AMALogLevelNotify : AMALogLevelInfo;
 }
 
-- (void)logAction:(NSString *)action event:(AMAEvent *)event parameters:(NSDictionary *)parameters
-{
-    NSString *description = [self eventDescriptionWithEventName:event.name
-                                                       eventOid:event.oid
-                                                     sessionOid:event.sessionOid
-                                                 sequenceNumber:@(event.sequenceNumber)
-                                                     parameters:parameters];
-    [self logAction:action eventType:event.type description:description];
-}
-
-- (void)logAction:(NSString *)action
-        eventType:(AMAEventType)eventType
-      description:(NSString *)description
+- (NSString *)messageForAction:(NSString *)action
+                     eventType:(AMAEventType)eventType
+                   description:(NSString *)description
 {
     NSMutableString *message = [NSMutableString string];
     NSString *typeName = [self nameForEventType:eventType];
@@ -133,14 +130,34 @@ static NSUInteger const kAMAEventLogAPIKeyRequiredLength = 36;
     }
     [message appendString:@"."];
 
-    AMALogInfo(@"%@", message);
+    return message;
 }
 
-- (void)logEventReceivedWithName:(NSString *)name 
+- (void)logEventReceivedWithName:(NSString *)name
                             type:(AMAEventType)type
                       parameters:(NSDictionary *)parameters
 {
-    [self logAction:@"received" eventType:type eventName:name parameters:parameters];
+    AMALogLazy([self logLevelForEventType:type], ^NSString *{
+        NSString *description = [self eventDescriptionWithEventName:name
+                                                           eventOid:nil
+                                                         sessionOid:nil
+                                                     sequenceNumber:nil
+                                                         parameters:parameters];
+        return [self messageForAction:@"received" eventType:type description:description];
+    });
+}
+
+- (void)logAction:(NSString *)action event:(AMAEvent *)event
+{
+    AMAEventType type = event.type;
+    AMALogLazy([self logLevelForEventType:type], ^NSString *{
+        NSString *description = [self eventDescriptionWithEventName:event.name
+                                                           eventOid:event.oid
+                                                         sessionOid:event.sessionOid
+                                                     sequenceNumber:@(event.sequenceNumber)
+                                                         parameters:nil];
+        return [self messageForAction:action eventType:type description:description];
+    });
 }
 
 - (void)logClientEventReceivedWithName:(NSString *)name parameters:(NSDictionary *)parameters
@@ -170,22 +187,22 @@ static NSUInteger const kAMAEventLogAPIKeyRequiredLength = 36;
 
 - (void)logEventBuilt:(AMAEvent *)event
 {
-    [self logAction:@"built" event:event parameters:nil];
+    [self logAction:@"built" event:event];
 }
 
 - (void)logEventSaved:(AMAEvent *)event
 {
-    [self logAction:@"saved to db" event:event parameters:nil];
+    [self logAction:@"saved to db" event:event];
 }
 
 - (void)logEventPurged:(AMAEvent *)event
 {
-    [self logAction:@"removed from db" event:event parameters:nil];
+    [self logAction:@"removed from db" event:event];
 }
 
 - (void)logEventSent:(AMAEvent *)event
 {
-    [self logAction:@"sent" event:event parameters:nil];
+    [self logAction:@"sent" event:event];
 }
 
 + (instancetype)sharedInstanceForApiKey:(NSString *)apiKey

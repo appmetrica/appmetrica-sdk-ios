@@ -1,6 +1,6 @@
 import Foundation
 
-/// Forwards Objective-C facade and configurator calls to the shared Swift log system.
+/// Forwards Objective-C facade calls to the shared Swift log system.
 /// Objective-C sees this class as `AMASwiftLogBridge`; Swift callers normally use `Logger` and `LogSystem` directly.
 @objc(AMASwiftLogBridge)
 public final class ObjCLogBridge: NSObject, Sendable {
@@ -27,8 +27,17 @@ public final class ObjCLogBridge: NSObject, Sendable {
                                                 function: { function.map(String.init(cString:)) ?? "" }, line: line)
     }
 
+    /// Sets the activation log levels. Pass nil to restore inherited levels.
+    @_spi(AppMetricaInternal)
+    @objc(applyActivationLogsEnabled:)
+    public static func applyActivationLogsEnabled(_ enabled: NSNumber?) {
+        let setting: LogSetting = enabled.map { .levels($0.boolValue ? .development : .production) } ?? .inheritLevels
+        LogSystem.shared.configure(source: .activation, setting)
+    }
+
     /// Sets the library's channel preset: development when verbose, production otherwise.
     /// Application-level overrides still take precedence.
+    @_spi(AppMetricaInternal)
     @objc(setChannel:verbose:)
     public static func setChannel(_ channel: String, verbose: Bool) {
         LogSystem.shared.configure(source: .library(channel: channel), .levels(verbose ? .development : .production))
@@ -59,7 +68,7 @@ public final class ObjCLogBridge: NSObject, Sendable {
     @objc public static func enableConsoleAndFileDiagnostics() {
         let system = LogSystem.shared
         system.installSDKOutputs([ConsoleOutput(), FileOutput()], mode: .append)
-        system.configure(source: .app(.global), .enabled(true), .levels(.all))
+        system.configure(scope: .global, .enabled(true), .levels(.all))
     }
 
     /// Removes every installed output. Unlike muting the system, this does not preserve the destinations.

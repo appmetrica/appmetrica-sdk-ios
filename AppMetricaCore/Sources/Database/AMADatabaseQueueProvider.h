@@ -5,8 +5,6 @@
 
 @interface AMADatabaseQueueProvider : NSObject
 
-@property (nonatomic, assign) BOOL logsEnabled;
-
 - (AMAFMDatabaseQueue *)inMemoryQueue;
 - (AMAFMDatabaseQueue *)queueForPath:(NSString *)path;
 

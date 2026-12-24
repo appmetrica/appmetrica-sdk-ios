@@ -7,6 +7,7 @@
 //
 
 #import <AppMetricaFMDB/AppMetricaFMDB.h>
+#import "AMAFMDBLogging.h"
 
 #if FMDB_SQLITE_STANDALONE
 #import <sqlite3/sqlite3.h>
@@ -89,7 +90,6 @@ static const void * const kDispatchQueueSpecificKey = &kDispatchQueueSpecificKey
         BOOL success = [_db open];
 #endif
         if (!success) {
-            NSLog(@"Could not create database queue for path %@", aPath);
             AMAFMDBRelease(self);
             return 0x00;
         }
@@ -166,7 +166,6 @@ static const void * const kDispatchQueueSpecificKey = &kDispatchQueueSpecificKey
         BOOL success = [_db open];
 #endif
         if (!success) {
-            NSLog(@"AMAFMDatabaseQueue could not reopen database for path %@", _path);
             AMAFMDBRelease(_db);
             _db  = 0x00;
             return 0x00;
@@ -193,13 +192,15 @@ static const void * const kDispatchQueueSpecificKey = &kDispatchQueueSpecificKey
         block(db);
         
         if ([db hasOpenResultSets]) {
-            NSLog(@"Warning: there is at least one open result set around after performing [FMDatabaseQueue inDatabase:]");
+            AMALogWarn(@"Warning: there is at least one open result set around after performing [FMDatabaseQueue inDatabase:]");
             
 #if defined(DEBUG) && DEBUG
-            NSSet *openSetCopy = AMAFMDBReturnAutoreleased([[db valueForKey:@"_openResultSets"] copy]);
-            for (NSValue *rsInWrappedInATastyValueMeal in openSetCopy) {
-                AMAFMResultSet *rs = (AMAFMResultSet *)[rsInWrappedInATastyValueMeal pointerValue];
-                NSLog(@"query: '%@'", [rs query]);
+            if (db.traceExecution) {
+                NSSet *openSetCopy = AMAFMDBReturnAutoreleased([[db valueForKey:@"_openResultSets"] copy]);
+                for (NSValue *rsInWrappedInATastyValueMeal in openSetCopy) {
+                    AMAFMResultSet *rs = (AMAFMResultSet *)[rsInWrappedInATastyValueMeal pointerValue];
+                    AMALogNotify(@"query: '%@'", [rs query]);
+                }
             }
 #endif
         }
@@ -282,7 +283,7 @@ static const void * const kDispatchQueueSpecificKey = &kDispatchQueueSpecificKey
     return err;
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Save point functions require SQLite 3.7", @"FMDB", nil);
-    if (_db.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return [NSError errorWithDomain:@"AMAFMDatabase" code:0 userInfo:@{NSLocalizedDescriptionKey : errorMessage}];
 #endif
 }

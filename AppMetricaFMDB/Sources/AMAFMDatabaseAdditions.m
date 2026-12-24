@@ -7,6 +7,7 @@
 //
 
 #import <AppMetricaFMDB/AppMetricaFMDB.h>
+#import "AMAFMDBLogging.h"
 #import "TargetConditionals.h"
 
 #if FMDB_SQLITE_STANDALONE
@@ -140,7 +141,7 @@ return ret;
     return r;
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Application ID functions require SQLite 3.7.17", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return 0;
 #endif
 }
@@ -153,7 +154,7 @@ return ret;
     [rs close];
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Application ID functions require SQLite 3.7.17", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
 #endif
 }
 
@@ -172,7 +173,7 @@ return ret;
     return s;
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Application ID functions require SQLite 3.7.17", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
     return nil;
 #endif
 }
@@ -180,13 +181,13 @@ return ret;
 - (void)setApplicationIDString:(NSString*)s {
 #if SQLITE_VERSION_NUMBER >= 3007017
     if ([s length] != 4) {
-        NSLog(@"setApplicationIDString: string passed is not exactly 4 chars long. (was %ld)", [s length]);
+        AMALogWarn(@"setApplicationIDString: string passed is not exactly 4 chars long. (was %ld)", [s length]);
     }
     
     [self setApplicationID:NSHFSTypeCodeFromFileType([NSString stringWithFormat:@"'%@'", s])];
 #else
     NSString *errorMessage = NSLocalizedStringFromTable(@"Application ID functions require SQLite 3.7.17", @"FMDB", nil);
-    if (self.logsErrors) NSLog(@"%@", errorMessage);
+    AMALogWarn(@"%@", errorMessage);
 #endif
 }
 

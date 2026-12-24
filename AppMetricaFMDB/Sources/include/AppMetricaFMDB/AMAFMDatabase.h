@@ -87,7 +87,7 @@ typedef NS_ENUM(int, AMAFMDBCheckpointMode) {
 /// @name Properties
 ///-----------------
 
-/** Whether should trace execution */
+/** Opt in to tracing SQL and bound values. May include sensitive data; disabled by default. */
 
 @property (atomic, assign) BOOL traceExecution;
 
@@ -98,10 +98,6 @@ typedef NS_ENUM(int, AMAFMDBCheckpointMode) {
 /** Crash on errors */
 
 @property (atomic, assign) BOOL crashOnErrors;
-
-/** Logs errors */
-
-@property (atomic, assign) BOOL logsErrors;
 
 /** Dictionary of cached statements */
 

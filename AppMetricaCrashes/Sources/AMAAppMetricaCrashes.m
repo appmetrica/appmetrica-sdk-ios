@@ -60,8 +60,6 @@ typedef NS_ENUM(NSUInteger, AMAAppMetricaCrashMonitoringState) {
 @property (nonatomic, strong) AMAAppMetricaPluginsImpl *pluginsImpl;
 @property (nonatomic, assign) AMAAppMetricaCrashMonitoringState monitoringState;
 
-+ (void)setupCrashLogging;
-
 @end
 
 @implementation AMAAppMetricaCrashes
@@ -165,7 +163,6 @@ typedef NS_ENUM(NSUInteger, AMAAppMetricaCrashMonitoringState) {
         return;
     }
 
-    [[self class] setupCrashLogging];
     [self initializeCrashMonitoringIfNeededWithConfiguration:configuration];
 }
 
@@ -381,19 +378,9 @@ them while retaining external immutability. Needed for testability. */
 
 - (void)prepareCrashMonitoringForActivation
 {
-    [[self class] setupCrashLogging];
     @synchronized (self) {
         [self initializeCrashMonitoringLockedWithConfiguration:self.internalConfiguration];
     }
-}
-
-+ (void)setupCrashLogging
-{
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        AMALogConfigurator *configurator = [AMALogConfigurator new];
-        [configurator setChannel:AMA_LOG_CHANNEL enabled:NO];
-    });
 }
 
 - (void)initializeCrashMonitoringIfNeededWithConfiguration:(AMAAppMetricaCrashesConfiguration *)configuration

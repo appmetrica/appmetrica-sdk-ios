@@ -1,4 +1,4 @@
-@testable import AppMetricaLogSwift
+@_spi(AppMetricaInternal) @testable import AppMetricaLogSwift
 import XCTest
 
 final class LogConfigurationStoreTests: XCTestCase {
@@ -30,6 +30,43 @@ final class LogConfigurationStoreTests: XCTestCase {
         XCTAssertEqual(store["Storage"].levels, .all)
         store.update(source: library, settings: [.reset])
         XCTAssertEqual(store["Network"], LogConfiguration())
+    }
+
+    func testActivationOverridesOnlyLibraryLevels() {
+        store.update(source: library, settings: [.levels(.all), .enabled(false), .prefix(.set("SDK"))])
+        store.update(source: .activation, settings: [.levels(.production)])
+        XCTAssertEqual(store["Network"], LogConfiguration(enabled: false, levels: .production, prefix: "SDK"))
+        store.update(source: .library(channel: "Storage"), settings: [.levels(.debug)])
+        XCTAssertEqual(store["Storage"].levels, .production)
+    }
+
+    func testAppLevelsTakePrecedenceOverActivation() {
+        store.update(source: .library(channel: "Storage"), settings: [.levels(.debug)])
+        store.update(source: global, settings: [.levels(.warning)])
+        store.update(source: app, settings: [.levels(.error)])
+        store.update(source: .activation, settings: [.levels(.development)])
+        XCTAssertEqual(store["Network"].levels, .error)
+        XCTAssertEqual(store["Storage"].levels, .warning)
+        XCTAssertEqual(store["New"].levels, .warning)
+    }
+
+    func testClearingAppAndActivationLevelsRestoresInheritance() {
+        store.update(source: library, settings: [.levels(.all)])
+        store.update(source: .library(channel: "Storage"), settings: [.levels(.debug)])
+        store.update(source: .activation, settings: [.levels(.development)])
+        store.update(source: global, settings: [.levels(.warning), .metadata(["env": "test"])])
+        store.update(source: app, settings: [.levels(.error)])
+
+        store.update(source: global, settings: [.inheritLevels])
+        XCTAssertEqual(store["Network"].levels, .error)
+        XCTAssertEqual(store["New"].levels, .development)
+        store.update(source: app, settings: [.reset])
+        XCTAssertEqual(store["Network"].levels, .development)
+
+        store.update(source: .activation, settings: [.reset])
+        XCTAssertEqual(store["Network"].levels, .all)
+        XCTAssertEqual(store["Storage"].levels, .debug)
+        XCTAssertEqual(store["New"], LogConfiguration(metadata: ["env": "test"]))
     }
 
     func testExplicitAllSurvivesGlobalChangeUntilChannelReset() {
