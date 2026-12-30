@@ -62,6 +62,17 @@ describe(@"AMAAttributionController", ^{
             NSDate *registerTime = [[NSDate date] dateByAddingTimeInterval:[AMATimeUtilities intervalWithNumber:@(-101) defaultInterval:0]];
             [persistentConfiguration stub:@selector(registerForAttributionTime) andReturn:registerTime];
             [[reporter shouldNot] receive:@selector(setAttributionChecker:)];
+            [[persistentConfiguration should] receive:@selector(setCheckedInitialAttribution:) withArguments:theValue(YES)];
+            controller.mainReporter = reporter;
+        });
+        it(@"Should complete initial attribution without a registration date", ^{
+            AMAAttributionModelConfiguration *config = [AMAAttributionModelConfiguration nullMock];
+            [config stub:@selector(stopSendingTimeSeconds) andReturn:@100];
+            [persistentConfiguration stub:@selector(registerForAttributionTime) andReturn:nil];
+            controller = [[AMAAttributionController alloc] initWithExecutor:[[AMACurrentQueueExecutor alloc] init]
+                                                                        config:config];
+            [[reporter shouldNot] receive:@selector(setAttributionChecker:)];
+            [[persistentConfiguration should] receive:@selector(setCheckedInitialAttribution:) withArguments:theValue(YES)];
             controller.mainReporter = reporter;
         });
         it(@"Should set up", ^{
@@ -126,6 +137,7 @@ describe(@"AMAAttributionController", ^{
             NSDate *registerTime = [[NSDate date] dateByAddingTimeInterval:[AMATimeUtilities intervalWithNumber:@(-101) defaultInterval:0]];
             [persistentConfiguration stub:@selector(registerForAttributionTime) andReturn:registerTime];
             [[reporter shouldNot] receive:@selector(setAttributionChecker:)];
+            [[persistentConfiguration should] receive:@selector(setCheckedInitialAttribution:) withArguments:theValue(YES)];
             controller.config = [[AMAAttributionModelConfiguration alloc] initWithType:AMAAttributionModelTypeConversion
                                                                     maxSavedRevenueIDs:nil
                                                                 stopSendingTimeSeconds:@100
@@ -134,6 +146,8 @@ describe(@"AMAAttributionController", ^{
                                                                             engagement:nil];
         });
         it(@"Should set up", ^{
+            [[persistentConfiguration shouldNot] receive:@selector(setCheckedInitialAttribution:)];
+            [persistentConfiguration stub:@selector(hadFirstStartup) andReturn:theValue(NO)];
             controller = [[AMAAttributionController alloc] initWithExecutor:[[AMACurrentQueueExecutor alloc] init]
                                                                         config:nil];
             controller.mainReporter = reporter;

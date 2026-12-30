@@ -91,12 +91,12 @@
         @"pc" : @"1",
         @"asa" : @"1",
         @"at" : @"1",
-        // skad conversion value
+#if !TARGET_OS_TV // SKAdNetwork conversion value
         @"scv" :@"1",
         @"scm": @"1",
         @"srm": @"1",
         @"senm": @"1",
-        // skad convesion value end
+#endif // SKAdNetwork conversion value end
         @"su": @"1",
         @"exta" : @"1",
         @"features": [features componentsJoinedByString:@","],

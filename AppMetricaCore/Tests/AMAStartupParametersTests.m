@@ -66,10 +66,12 @@ describe(@"AMAStartupParameters", ^{
             @"pc" : @"1",
             @"asa" : @"1",
             @"at" : @"1",
+#if !TARGET_OS_TV
             @"scv" :@"1",
             @"scm": @"1",
             @"srm": @"1",
             @"senm": @"1",
+#endif
             @"su": @"1",
             @"exta" : @"1",
         } mutableCopy];

@@ -92,6 +92,9 @@
     if (shouldExecute) {
         reporter.attributionChecker = [[AMAAttributionChecker alloc] initWithConfig:config reporter:reporter];
     }
+    else {
+        [AMAMetricaConfiguration sharedInstance].persistent.checkedInitialAttribution = YES;
+    }
     self.inited = YES;
 }
 
