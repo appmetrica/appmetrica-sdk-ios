@@ -58,6 +58,7 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) BOOL monitoringInstalled;
 @property (nonatomic, assign) BOOL detectionEnabled;
+@property (nonatomic, assign) BOOL previousLaunchCrashed;
 
 @property (nonatomic, strong) NSMutableArray *syncLoadedCrashes;
 
@@ -88,7 +89,7 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
 
 - (NSNumber *)crashedLastLaunch
 {
-    return self.enabled ? @(KSCrash.sharedInstance.crashedLastLaunch) : nil;
+    return self.enabled ? @(self.previousLaunchCrashed) : nil;
 }
 
 - (void)enableCrashLoader
@@ -123,9 +124,9 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
             | KSCrashMonitorTypeSystem
             | KSCrashMonitorTypeApplicationState
         );
-        [self installKSCrashWithMonitoring:monitoring];
-        
-        [self initializeKSCrashBinaryImageCache];
+        if ([self installKSCrashWithMonitoring:monitoring] == NO) {
+            [self initializeKSCrashBinaryImageCache];
+        }
     }
 }
 
@@ -141,7 +142,7 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
     }
 }
 
-- (void)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring
+- (BOOL)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring
 {
     if ([AMAPlatformDescription isDebuggerAttached]) {
         AMALogWarn(@"A debugger is attached. Most crashes will not be reported.");
@@ -159,23 +160,34 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
         config.isWritingReportCallback = AMAAppMetricaKSCrashIsWritingReportCallback;
     }
 
+    KSCrash *reporter = KSCrash.sharedInstance;
     NSError *installationError = nil;
-    BOOL handlerInstalled = [[KSCrash sharedInstance] installWithConfiguration:config error:&installationError];
-
-    if (handlerInstalled == NO) {
+    if ([reporter installWithConfiguration:config error:&installationError] == NO) {
         AMALogError(@"Could not enable crash reporter. Error: %@", installationError.localizedDescription);
         if (installationError.localizedFailureReason) {
             AMALogError(@"Failure reason: %@", installationError.localizedFailureReason);
         }
-    } 
-    else {
-        AMALogInfo(@"Crash reporter successfully installed with monitoring type: %lu", (unsigned long)monitoring);
+        return NO;
     }
+
+    // KSCrash 2.6 does not migrate the crash state from 2.5.
+    KSTerminationReason reason = reporter.previousTerminationReason;
+    BOOL hasLegacyState = [AMAKSCrash hasLegacyState];
+    BOOL crashedBeforeUpgrade = reason == KSTerminationReasonFirstLaunch &&
+        hasLegacyState && [AMAKSCrash hasLegacyCrash];
+
+    // KSCrash.crashedLastLaunch also includes hangs, OOMs and unexplained exits.
+    self.previousLaunchCrashed = reason == KSTerminationReasonCrash || crashedBeforeUpgrade;
+    if (hasLegacyState) {
+        [AMAKSCrash removeLegacyState];
+    }
+    AMALogInfo(@"Crash reporter successfully installed with monitoring type: %lu", (unsigned long)monitoring);
+    return YES;
 }
 
 - (void)initializeKSCrashBinaryImageCache
 {
-    ksbic_init();
+    ksdl_init();
 }
 
 - (void)shutdown
@@ -185,27 +197,35 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
 
 - (void)loadCrashReports
 {
-    if (KSCrash.sharedInstance.crashedLastLaunch == NO && self.isUnhandledCrashDetectingEnabled) {
+    if (self.previousLaunchCrashed == NO && self.isUnhandledCrashDetectingEnabled) {
         AMALogInfo(@"No launch crashes detected. Trying to detect unhandled crashes");
         [self.unhandledCrashDetector checkUnhandledCrash:^(AMAUnhandledCrashType crashType) {
             [self.delegate crashLoader:self didDetectProbableUnhandledCrash:crashType];
         }];
     }
 
-    NSArray *__block reportIDs = nil;
-    NSString *transactionID = kAMALoadingCrashReportsTransactionKey;
-    [self.transactor processTransactionWithID:transactionID name:@"ReportIDs" transaction:^{
-        reportIDs = KSCrash.sharedInstance.reportStore.reportIDs;
-    } rollback:^NSString *(id context){
+    KSCrashReportStore *store = KSCrash.sharedInstance.reportStore;
+    if (store == nil) {
+        return;
+    }
+    __block NSArray<NSNumber *> *reportIDs = nil;
+    [self.transactor processTransactionWithID:kAMALoadingCrashReportsTransactionKey name:@"ReportIDs" transaction:^{
+        reportIDs = store.reportIDs;
+    } rollback:^NSString *(id context) {
         [[self class] purgeAllRawCrashReports];
         return nil;
     }];
-
     if (reportIDs.count > 0) {
         AMALogInfo(@"Found pending crash reports:\n\t%@", reportIDs);
         [self handleCrashReports:reportIDs];
     }
+    // Deleting individual reports leaves run sidecars behind.
+    // Wait until the store is empty so KSCrash won't reopen pending reports to read their run IDs.
+    if (reportIDs != nil && store.reportCount == 0) {
+        [store cleanupOrphanedRunSidecars];
+    }
 }
+
 /// Temp implementation: Synchronously loads crash reports. Assumes single-threaded operation.
 - (NSArray<AMADecodedCrash *> *)syncLoadCrashReports
 {
@@ -240,7 +260,7 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
         __block KSCrashReportDictionary *crashReport = nil;
 
         AMACrashSafeTransactorRollbackBlock rollback = ^NSString *(id context) {
-            [[self class] purgeRawCrashReport:reportID];
+            [self purgeRawCrashReport:reportID];
             success = NO;
             return nil;
         };
@@ -344,7 +364,7 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
         [self.delegate crashLoader:self didLoadCrash:decodedCrash withError:error];
     }
 
-    [[self class] purgeRawCrashReport:decoder.crashID];
+    [self purgeRawCrashReport:decoder.crashID];
 }
 
 - (void)crashReportDecoder:(AMAKSCrashReportDecoder *)decoder
@@ -368,19 +388,19 @@ static void AMAAppMetricaKSCrashIsWritingReportCallback(
         [self.delegate crashLoader:self didLoadANR:decodedCrash withError:error];
     }
 
-    [[self class] purgeRawCrashReport:decoder.crashID];
+    [self purgeRawCrashReport:decoder.crashID];
 }
 
 #pragma mark - AMACrashReportControllerDelegate Implementation
 
-+ (void)purgeRawCrashReport:(NSNumber *)reportID
+- (void)purgeRawCrashReport:(NSNumber *)reportID
 {
     AMALogInfo(@"Will purge report with ID: %@", reportID);
-    [KSCrash.sharedInstance.reportStore deleteReportWithID:reportID.integerValue];
+    [KSCrash.sharedInstance.reportStore deleteReportWithID:reportID.longLongValue];
 
 #ifdef DEBUG
     NSArray *reports = KSCrash.sharedInstance.reportStore.reportIDs;
-    if ([reports containsObject:reportID] == NO) {
+    if ([reports containsObject:reportID]) {
         AMALogAssert(@"FAILED TO REMOVE REPORT: %@", reportID);
     }
 #endif

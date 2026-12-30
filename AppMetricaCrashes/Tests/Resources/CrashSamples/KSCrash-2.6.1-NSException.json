@@ -1,0 +1,55 @@
+{
+  "report": {
+    "version": "3.9.0"
+  },
+  "crash": {
+    "error": {
+      "type": "nsexception",
+      "reason": "Fixture only",
+      "nsexception": {
+        "name": "FixtureException"
+      }
+    },
+    "last_exception_backtrace": {
+      "skipped": 0,
+      "contents": [
+        {
+          "symbol_name": "__exceptionPreprocess",
+          "instruction_addr": 967220
+        },
+        {
+          "symbol_name": "objc_exception_throw",
+          "instruction_addr": 108828
+        },
+        {
+          "symbol_name": "+[NSException raise:format:]",
+          "instruction_addr": 966960
+        },
+        {
+          "symbol_name": "fixtureRaiseObjC",
+          "instruction_addr": 3756
+        }
+      ]
+    },
+    "threads": [
+      {
+        "current_thread": true,
+        "crashed": true,
+        "index": 0,
+        "backtrace": {
+          "skipped": 0,
+          "contents": [
+            {
+              "symbol_name": "__handleUncaughtException",
+              "instruction_addr": 1702700
+            },
+            {
+              "symbol_name": "_ZL15_objc_terminatev",
+              "instruction_addr": 149640
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

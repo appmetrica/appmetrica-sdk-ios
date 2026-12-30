@@ -86,7 +86,7 @@ NSString *const kAMASysInfoUsableMemory = @"usableMemory";
     if (self) {
         _crashID = crashID;
         _dateProvider = dateProvider;
-        _supportedVersionsConstaints = @[ @"3.2", @"3.3", @"3.4", @"3.5", @"3.6" ];
+        _supportedVersionsConstaints = @[ @"3.2", @"3.3", @"3.4", @"3.5", @"3.6", @"3.9" ];
     }
 
     return self;
@@ -325,8 +325,18 @@ NSString *const kAMASysInfoUsableMemory = @"usableMemory";
 
 - (AMACrashReportCrash *)createCrash:(NSDictionary *)crash
 {
-    return [[AMACrashReportCrash alloc] initWithError:[self createError:crash[KSCrashField_Error]]
-                                              threads:[self createThreads:crash[KSCrashField_Threads]]];
+    AMACrashReportError *error = [self createError:crash[KSCrashField_Error]];
+    AMABacktrace *exceptionBacktrace = nil;
+
+    // Since KSCrash 2.6, the crashed thread's backtrace points to the exception handler.
+    // Use last_exception_backtrace to preserve the original exception stack.
+    if (error.type == AMACrashTypeNsException || error.type == AMACrashTypeCppException) {
+        exceptionBacktrace = [self createBacktrace:crash[KSCrashField_LastExceptionBacktrace] forException:YES];
+    }
+
+    NSArray<AMAThread *> *threads = [self createThreads:crash[KSCrashField_Threads]
+                                     exceptionBacktrace:exceptionBacktrace];
+    return [[AMACrashReportCrash alloc] initWithError:error threads:threads];
 }
 
 - (AMACrashReportError *)createError:(NSDictionary *)error
@@ -366,17 +376,21 @@ NSString *const kAMASysInfoUsableMemory = @"usableMemory";
 
 #pragma mark - Threads
 
-- (NSArray<AMAThread *> *)createThreads:(NSArray *)threads
+- (NSArray<AMAThread *> *)createThreads:(NSArray *)threads exceptionBacktrace:(AMABacktrace *)exceptionBacktrace
 {
     NSMutableArray<AMAThread *> *amaThreads = [NSMutableArray arrayWithCapacity:threads.count];
 
     for (NSDictionary *thread in threads) {
+        BOOL crashed = [thread[KSCrashField_Crashed] boolValue];
+        AMABacktrace *backtrace = crashed && exceptionBacktrace != nil
+            ? exceptionBacktrace
+            : [self createBacktrace:thread[KSCrashField_Backtrace] forException:NO];
         AMAThread *amaThread =
-            [[AMAThread alloc] initWithBacktrace:[self createBacktrace:thread[KSCrashField_Backtrace]]
+            [[AMAThread alloc] initWithBacktrace:backtrace
                                        registers:[self createRegisters:thread[KSCrashField_Registers]]
                                            stack:[self createStack:thread[KSCrashField_Stack]]
                                            index:[thread[KSCrashField_Index] unsignedIntValue]
-                                         crashed:[thread[KSCrashField_Crashed] boolValue]
+                                         crashed:crashed
                                       threadName:thread[KSCrashField_Name]
                                        queueName:thread[KSCrashField_DispatchQueue]];
 
@@ -386,18 +400,36 @@ NSString *const kAMASysInfoUsableMemory = @"usableMemory";
     return [amaThreads copy];
 }
 
-- (AMABacktrace *)createBacktrace:(NSDictionary *)backtrace
+- (AMABacktrace *)createBacktrace:(NSDictionary *)backtrace forException:(BOOL)forException
 {
-    if (backtrace == nil) {
+    if ([backtrace isKindOfClass:NSDictionary.class] == NO) {
         return nil;
     }
 
-    NSArray *contents = backtrace[KSCrashField_Contents];
+    NSArray *contents = backtrace[KSCrashField_Contents] ?: @[];
+    if ([contents isKindOfClass:NSArray.class] == NO) {
+        return nil;
+    }
+    if (forException && contents.count == 0) {
+        return nil;
+    }
+
     NSMutableArray<AMABacktraceFrame *> *frames = [NSMutableArray arrayWithCapacity:contents.count];
 
     for (NSDictionary *frame in contents) {
-        NSNumber *lineOfCode = frame[KSCrashField_LineOfCode];
+        if ([frame isKindOfClass:NSDictionary.class] == NO) {
+            return nil;
+        }
+
+        // A partially written exception backtrace may contain frames without instruction addresses.
+        // Fall back to the thread's backtrace in this case.
         NSNumber *instructionAddress = frame[KSCrashField_InstructionAddr];
+        if (forException && ([instructionAddress isKindOfClass:NSNumber.class] == NO ||
+                             instructionAddress.unsignedLongLongValue == 0)) {
+            return nil;
+        }
+
+        NSNumber *lineOfCode = frame[KSCrashField_LineOfCode];
         NSNumber *symbolAddress = frame[KSCrashField_SymbolAddr];
         NSNumber *objectAddress = frame[KSCrashField_ObjectAddr];
         NSString *symbolName = frame[KSCrashField_SymbolName];
@@ -414,8 +446,7 @@ NSString *const kAMASysInfoUsableMemory = @"usableMemory";
         [frames addObject:backtraceFrame];
     }
 
-    AMABacktrace *amaBacktrace = [[AMABacktrace alloc] initWithFrames:frames];
-    return amaBacktrace;
+    return [[AMABacktrace alloc] initWithFrames:frames];
 }
 
 - (AMARegistersContainer *)createRegisters:(NSDictionary *)registers

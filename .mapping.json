@@ -1743,6 +1743,7 @@
   "AppMetricaCrashes/Tests/Resources/CrashSamples/B1BD9907-4290-4C17-A6CA-C57949A775FA1640447869.plist":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/CrashSamples/B1BD9907-4290-4C17-A6CA-C57949A775FA1640447869.plist",
   "AppMetricaCrashes/Tests/Resources/CrashSamples/EBD41BA5-570A-430B-8D55-0BCF7E84E191297640271.crash":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/CrashSamples/EBD41BA5-570A-430B-8D55-0BCF7E84E191297640271.crash",
   "AppMetricaCrashes/Tests/Resources/CrashSamples/EBD41BA5-570A-430B-8D55-0BCF7E84E191297640271.plist":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/CrashSamples/EBD41BA5-570A-430B-8D55-0BCF7E84E191297640271.plist",
+  "AppMetricaCrashes/Tests/Resources/CrashSamples/KSCrash-2.6.1-NSException.json":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/CrashSamples/KSCrash-2.6.1-NSException.json",
   "AppMetricaCrashes/Tests/Resources/CrashSamples/anr_error.plist":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/CrashSamples/anr_error.plist",
   "AppMetricaCrashes/Tests/Resources/MetricaSample-CrashReport-D7601862-E68B-4EB1-B875-B404F1ED9060.json":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/MetricaSample-CrashReport-D7601862-E68B-4EB1-B875-B404F1ED9060.json",
   "AppMetricaCrashes/Tests/Resources/MetricaSample-CrashState.json":"mobile/metrika/ios/appmetrica-sdk/public/AppMetricaCrashes/Tests/Resources/MetricaSample-CrashState.json",

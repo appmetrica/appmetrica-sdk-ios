@@ -72,6 +72,7 @@ describe(@"AMAAppMetricaCrashes", ^{
         [crashReporter stub:@selector(errorEnvironment) andReturn:[AMAErrorEnvironment new]];
         
         serializer = [AMADecodedCrashSerializer nullMock];
+        [AMAKSCrashLoader stub:@selector(purgeCrashesDirectory)];
         crashLoader = [AMAKSCrashLoader nullMock];
         externalCrashLoader = [AMAExternalCrashLoader nullMock];
         stateNotifier = [AMACrashReportingStateNotifier nullMock];
@@ -91,6 +92,7 @@ describe(@"AMAAppMetricaCrashes", ^{
         [AMAAppMetrica clearStubs];
         [AMAPlatformDescription clearStubs];
         [AMAAppMetricaCrashes clearStubs];
+        [AMAKSCrashLoader clearStubs];
         [AMACrashProcessor clearStubs];
         [AMAANRWatchdog clearStubs];
     });

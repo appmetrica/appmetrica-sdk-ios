@@ -36,7 +36,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 
 @interface AMAKSCrashLoader ()
 
-- (void)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring;
+- (BOOL)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring;
 - (void)initializeKSCrashBinaryImageCache;
 
 @end
@@ -89,7 +89,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 
 @implementation AMAKSCrashLoaderConcurrencySpy
 
-- (void)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring
+- (BOOL)installKSCrashWithMonitoring:(KSCrashMonitorType)monitoring
 {
     BOOL shouldBlock = NO;
     BOOL shouldReenter = NO;
@@ -110,6 +110,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
         self.installationWaitResult = dispatch_semaphore_wait(self.continueInstallation,
                                                                AMAKSCrashLoaderTestTimeout());
     }
+    return YES;
 }
 
 - (void)initializeKSCrashBinaryImageCache
@@ -132,6 +133,8 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 {
     [super setUp];
 
+    NSString *storePath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID UUID].UUIDString];
+    [AMAKSCrash stub:@selector(crashesPath) andReturn:storePath];
     self.ksCrash = [KSCrash nullMock];
     [KSCrash stub:@selector(sharedInstance) andReturn:self.ksCrash];
     [AMAPlatformDescription stub:@selector(isDebuggerAttached) andReturn:theValue(NO)];
@@ -143,6 +146,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 
 - (void)tearDown
 {
+    [AMAKSCrash clearStubs];
     [KSCrash clearStubs];
     [AMAPlatformDescription clearStubs];
     self.loader = nil;
@@ -174,7 +178,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
     XCTAssertFalse(configuration.enableMemoryIntrospection);
     XCTAssertFalse(configuration.enableQueueNameSearch);
     XCTAssertFalse(configuration.enableSwapCxaThrow);
-    XCTAssertEqual(self.loader.binaryImageInitializationCount, 1u);
+    XCTAssertEqual(self.loader.binaryImageInitializationCount, 0u);
     XCTAssertEqual(self.detector.startCount, 0u);
     XCTAssertNil(self.loader.crashedLastLaunch);
 }
@@ -193,7 +197,7 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 - (void)testNormalCompletionDoesNotReinstallAndStartsDetectorOnce
 {
     [self.ksCrash stub:@selector(installWithConfiguration:error:) andReturn:theValue(YES)];
-    [self.ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(NO)];
+    [self.ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonClean)];
     [[self.ksCrash should] receive:@selector(installWithConfiguration:error:) withCount:1];
 
     [self.loader enableCrashMonitoring];
@@ -233,6 +237,8 @@ static KSCrashMonitorType AMAKSCrashLoaderTestsFullMonitoring(void)
 
     [self.loader enableCrashMonitoring];
     [self.loader enableCrashMonitoring];
+
+    XCTAssertEqual(self.loader.binaryImageInitializationCount, 1u);
 }
 
 - (void)testFullInstallationIncludesCrashEnvironmentCallback

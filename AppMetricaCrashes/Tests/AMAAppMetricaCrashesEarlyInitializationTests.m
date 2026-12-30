@@ -818,6 +818,7 @@ static void AMAAppMetricaCrashesEarlyTestsCallback(
 
 - (void)testEarlyCallWaitsForActivationInstallationAndThenDoesNothing
 {
+    [AMAKSCrashLoader stub:@selector(purgeCrashesDirectory)];
     self.loader.blockInstallation = YES;
     self.loader.installationEntered = dispatch_semaphore_create(0);
     self.loader.continueInstallation = dispatch_semaphore_create(0);

@@ -5,6 +5,10 @@
 #import "AMAKSCrashReportDecoder.h"
 #import "AMASystemInfo.h"
 
+@interface AMAKSCrashSystemInfoProvider (Tests)
+- (NSDictionary *)currentMemoryInfo;
+@end
+
 SPEC_BEGIN(AMAKSCrashSystemInfoProviderTests)
 
 describe(@"AMAKSCrashSystemInfoProvider", ^{
@@ -42,6 +46,29 @@ describe(@"AMAKSCrashSystemInfoProvider", ^{
 
         [[decoder should] receive:@selector(systemInfoForDictionary:) withArguments:systemDict];
 
+        [provider currentSystemInfo];
+    });
+
+    for (NSNumber *snapshot in @[@0, @123]) {
+        it([NSString stringWithFormat:@"Should refresh live memory even if the cached value is %@", snapshot], ^{
+            NSDictionary *system = @{ kAMASysInfoMemorySize : @512, kAMASysInfoFreeMemory : snapshot,
+                                      kAMASysInfoUsableMemory : snapshot, @"machine" : @"iPhone14,2" };
+            [ksCrash stub:@selector(systemInfo) andReturn:system];
+            [provider stub:@selector(currentMemoryInfo) andReturn:@{
+                kAMASysInfoFreeMemory : @42, kAMASysInfoUsableMemory : @456
+            }];
+            NSDictionary *expected = @{ kAMASysInfoMemorySize : @512, kAMASysInfoFreeMemory : @42,
+                                        kAMASysInfoUsableMemory : @456, @"machine" : @"iPhone14,2" };
+            [[decoder should] receive:@selector(systemInfoForDictionary:) withArguments:expected];
+            [provider currentSystemInfo];
+        });
+    }
+
+    it(@"Should preserve the snapshot if memory statistics are unavailable", ^{
+        NSDictionary *system = @{ kAMASysInfoMemorySize : @512, kAMASysInfoFreeMemory : @12 };
+        [ksCrash stub:@selector(systemInfo) andReturn:system];
+        [provider stub:@selector(currentMemoryInfo) andReturn:nil];
+        [[decoder should] receive:@selector(systemInfoForDictionary:) withArguments:system];
         [provider currentSystemInfo];
     });
 

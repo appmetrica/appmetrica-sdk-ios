@@ -7,6 +7,8 @@
 #import <KSCrashReportWriter.h>
 
 #import "AMAKSCrashLoader.h"
+#import "AMAKSCrash.h"
+#import "AMAKSCrashImports.h"
 
 #import "AMAKSCrashReportDecoder.h"
 #import "AMACrashSafeTransactor.h"
@@ -68,41 +70,39 @@ static void AMAKSCrashLoaderTestsAddStringElement(__unused const KSCrashReportWr
 @interface AMAKSCrashLoader ()
 
 - (void)handleCrashReports:(NSArray *)reportIDs;
-- (void)decodeCrashReport:(id)crashReport withDecoder:(id)crashDecoder;
 
 @end
 
 @interface AMAKSCrashLoader (Tests)
 
-@property (nonatomic, strong) AMAUnhandledCrashDetector *unhandledCrashDetector;
 @property (nonatomic, strong) NSMutableDictionary *decoders;
-
-@property (nonatomic, assign) BOOL enabled;
-
-+ (void)resetCrashContext;
-
 @end
 
 @implementation AMAKSCrashLoader (Tests)
 
-@dynamic unhandledCrashDetector;
 @dynamic decoders;
-@dynamic enabled;
-
-+ (void)resetCrashContext
-{
-    [[KSCrash sharedInstance] setUserInfo:nil];
-}
-
 @end
 
 SPEC_BEGIN(AMAKSCrashLoaderTests)
 
 describe(@"AMAKSCrashLoader", ^{
     
-    __block AMACrashSafeTransactor *transactor = nil;
+    __block AMACrashSafeTransactor *transactor;
+    __block KSCrash *ksCrash;
+    __block KSCrashReportStore *reportStore;
+    __block NSString *storePath;
     
     beforeEach(^{
+        storePath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID UUID].UUIDString];
+        [AMAKSCrash stub:@selector(crashesPath) andReturn:storePath];
+        reportStore = [KSCrashReportStore nullMock];
+        ksCrash = [KSCrash nullMock];
+        [KSCrash stub:@selector(sharedInstance) andReturn:ksCrash];
+        [ksCrash stub:@selector(installWithConfiguration:error:) withBlock:^id(NSArray *params) {
+            [ksCrash stub:@selector(reportStore) andReturn:reportStore];
+            return theValue(YES);
+        }];
+
         transactor = [AMACrashSafeTransactor mock];
         
         [transactor stub:@selector(processTransactionWithID:name:transaction:)
@@ -127,67 +127,63 @@ describe(@"AMAKSCrashLoader", ^{
         }];
     });
     
+    afterEach(^{
+        [AMAKSCrash clearStubs];
+        [KSCrash clearStubs];
+        [[NSFileManager defaultManager] removeItemAtPath:storePath error:NULL];
+    });
+
     context(@"Crash context", ^{
-        __block KSCrash *mockKSCrash;
-
-        beforeEach(^{
-            mockKSCrash = [KSCrash mock];
-            [KSCrash stub:@selector(sharedInstance) andReturn:mockKSCrash];
-        });
-        afterEach(^{
-            [KSCrash clearStubs];
-        });
-
         NSDictionary *context = @{ @"a" : @"b" };
 
         it(@"Should set context", ^{
-            [mockKSCrash stub:@selector(userInfo)];
-            [[mockKSCrash should] receive:@selector(setUserInfo:) withArguments:context];
+            [ksCrash stub:@selector(userInfo)];
+            [[ksCrash should] receive:@selector(setUserInfo:) withArguments:context];
             [AMAKSCrashLoader addCrashContext:context];
 
-            [mockKSCrash stub:@selector(userInfo) andReturn:context];
+            [ksCrash stub:@selector(userInfo) andReturn:context];
             NSDictionary *crashContext = [AMAKSCrashLoader crashContext];
             [[crashContext should] equal:context];
         });
 
         it(@"Should set context to KSCrash userInfo", ^{
-            [mockKSCrash stub:@selector(userInfo)];
-            [mockKSCrash stub:@selector(setUserInfo:)];
-            [[mockKSCrash should] receive:@selector(setUserInfo:) withArguments:context];
+            [ksCrash stub:@selector(userInfo)];
+            [ksCrash stub:@selector(setUserInfo:)];
+            [[ksCrash should] receive:@selector(setUserInfo:) withArguments:context];
             [AMAKSCrashLoader addCrashContext:context];
         });
 
         it(@"Should return KSCrash userInfo as crash context", ^{
-            [mockKSCrash stub:@selector(userInfo) andReturn:context];
+            [ksCrash stub:@selector(userInfo) andReturn:context];
             [[[AMAKSCrashLoader crashContext] should] equal:context];
         });
 
         it(@"Should not overwrite userInfo, but append context data", ^{
             NSDictionary *userInfo = @{ @"a" : @"b" };
             NSDictionary *crashContext = @{ @"c" : @"d" };
-            [mockKSCrash stub:@selector(userInfo) andReturn:userInfo];
+            [ksCrash stub:@selector(userInfo) andReturn:userInfo];
 
             NSMutableDictionary *resultDictionary = [userInfo mutableCopy];
             [resultDictionary addEntriesFromDictionary:crashContext];
 
-            [[mockKSCrash should] receive:@selector(setUserInfo:) withArguments:resultDictionary];
+            [[ksCrash should] receive:@selector(setUserInfo:) withArguments:resultDictionary];
 
             [AMAKSCrashLoader addCrashContext:crashContext];
         });
 
         it(@"Should not modify context if nil is passed", ^{
-            [[mockKSCrash shouldNot] receive:@selector(setUserInfo:)];
+            [[ksCrash shouldNot] receive:@selector(setUserInfo:)];
             [AMAKSCrashLoader addCrashContext:nil];
         });
 
         it(@"Should overwrite with new values", ^{
             NSDictionary *userInfo = @{ @"a" : @"b", @"c" : @"d" };
             NSDictionary *crashContext = @{ @"c" : @"g" };
-            [mockKSCrash stub:@selector(userInfo) andReturn:userInfo];
+            [ksCrash stub:@selector(userInfo) andReturn:userInfo];
 
             NSDictionary *resultDictionary = @{ @"a" : @"b", @"c" : @"g" };
 
-            [[mockKSCrash should] receive:@selector(setUserInfo:) withArguments:resultDictionary];
+            [[ksCrash should] receive:@selector(setUserInfo:) withArguments:resultDictionary];
 
             [AMAKSCrashLoader addCrashContext:crashContext];
         });
@@ -196,22 +192,14 @@ describe(@"AMAKSCrashLoader", ^{
         let(unhandledCrashDetector, ^{ return [AMAUnhandledCrashDetector nullMock]; });
         let(crashLoaderDelegate, ^{ return [KWMock nullMockForProtocol:@protocol(AMACrashLoaderDelegate)]; });
         let(crashReports, ^{ return @[ [AMADecodedCrash nullMock], [AMADecodedCrash nullMock] ]; });
-        let(reportStore, ^{ return [KSCrashReportStore nullMock]; });
-        let(ksCrash, ^{
-            KSCrash *mock = [KSCrash nullMock];
-            [mock stub:@selector(reportStore) andReturn:reportStore];
-            [KSCrash stub:@selector(sharedInstance) andReturn:mock];
-
-            return mock;
-        });
         let(crashLoader, ^{
             AMAKSCrashLoader *loader = [[AMAKSCrashLoader alloc] initWithUnhandledCrashDetector:unhandledCrashDetector
                                                                                  transactor:transactor];
             loader.delegate = crashLoaderDelegate;
+            [loader enableRequiredMonitoring];
             return loader;
         });
         afterEach(^{
-            [KSCrash clearStubs];
             [AMAKSCrashReportDecoder clearStubs];
         });
         
@@ -236,7 +224,7 @@ describe(@"AMAKSCrashLoader", ^{
         });
 
         it(@"Should handle decoding errors gracefully", ^{
-            [ksCrash stub:@selector(reportIDs) andReturn:crashIDs];
+            [reportStore stub:@selector(reportIDs) andReturn:crashIDs];
             AMAKSCrashReportDecoder *decoder = [AMAKSCrashReportDecoder nullMock];
             [AMAKSCrashReportDecoder stub:@selector(alloc) andReturn:decoder];
             [decoder stub:@selector(initWithCrashID:) andReturn:decoder];
@@ -253,7 +241,7 @@ describe(@"AMAKSCrashLoader", ^{
         });
         
         it(@"Should return an empty array if no reports are available", ^{
-            [ksCrash stub:@selector(reportIDs) andReturn:@[]];
+            [reportStore stub:@selector(reportIDs) andReturn:@[]];
             
             NSArray *result = [crashLoader syncLoadCrashReports];
             
@@ -269,18 +257,22 @@ describe(@"AMAKSCrashLoader", ^{
         });
     });
     context(@"Load crash reports", ^{
-        KSCrash __block *ksCrash;
-        KSCrashReportStore __block *reportStore;
         AMAUnhandledCrashDetector __block *unhandledCrashDetector;
         AMAKSCrashLoader __block *crashLoader;
         id __block crashLoaderDelegate;
         NSNumber *crashID = @23;
+
+        BOOL (^writeStoreFile)(NSString *, NSString *) = ^BOOL(NSString *relativePath, NSString *value) {
+            NSString *filePath = [storePath stringByAppendingPathComponent:relativePath];
+            return [[NSFileManager defaultManager] createDirectoryAtPath:filePath.stringByDeletingLastPathComponent
+                                             withIntermediateDirectories:YES attributes:nil error:NULL] &&
+                [value writeToFile:filePath atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        };
+        BOOL (^storeFileExists)(NSString *) = ^BOOL(NSString *relativePath) {
+            return [[NSFileManager defaultManager] fileExistsAtPath:[storePath stringByAppendingPathComponent:relativePath]];
+        };
         
         beforeEach(^{
-            reportStore = [KSCrashReportStore nullMock];
-            ksCrash = [KSCrash nullMock];
-            [KSCrash stub:@selector(sharedInstance) andReturn:ksCrash];
-            [ksCrash stub:@selector(reportStore) andReturn:reportStore];
             unhandledCrashDetector = [AMAUnhandledCrashDetector nullMock];
             crashLoader = [[AMAKSCrashLoader alloc] initWithUnhandledCrashDetector:unhandledCrashDetector
                                                                       transactor:transactor];
@@ -289,6 +281,37 @@ describe(@"AMAKSCrashLoader", ^{
             crashLoader.isUnhandledCrashDetectingEnabled = YES;
         });
 
+        it(@"Should publish the full nested context before monitoring starts", ^{
+            __block NSDictionary *userInfo = @{ @"existing" : @"client" };
+            [ksCrash stub:@selector(userInfo) withBlock:^id(__unused NSArray *params) {
+                return userInfo;
+            }];
+            [ksCrash stub:@selector(setUserInfo:) withBlock:^id(NSArray *params) {
+                userInfo = params.firstObject;
+                return nil;
+            }];
+
+            NSDictionary *environment = @{ @"key" : @"value" };
+            [AMAKSCrashLoader addCrashContext:@{ kAMACrashContextErrorEnvironmentKey : environment }];
+            [AMAKSCrashLoader addCrashContext:@{ kAMACrashContextAppStateKey : @{ @"v" : @"1" } }];
+            NSDictionary *expected = @{ @"existing" : @"client", kAMACrashContextErrorEnvironmentKey : environment,
+                                        kAMACrashContextAppStateKey : @{ @"v" : @"1" } };
+            [[userInfo should] equal:expected];
+            [crashLoader enableCrashMonitoring];
+            [[userInfo should] equal:expected];
+        });
+
+        it(@"Should skip report loading if installation fails without a report store", ^{
+            [ksCrash stub:@selector(installWithConfiguration:error:) andReturn:theValue(NO)];
+            [ksCrash stub:@selector(reportStore) andReturn:nil];
+            [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonCrash)];
+            [[transactor shouldNot] receive:@selector(processTransactionWithID:name:transaction:rollback:)];
+
+            [crashLoader enableCrashLoader];
+            [[crashLoader.crashedLastLaunch should] equal:@NO];
+            [crashLoader loadCrashReports];
+            [[[crashLoader syncLoadCrashReports] should] beEmpty];
+        });
 
         it(@"Should set correct required monitoring in KSCrash", ^{
             KWCaptureSpy *configSpy = [ksCrash captureArgument:@selector(installWithConfiguration:error:) atIndex:0];
@@ -396,11 +419,8 @@ describe(@"AMAKSCrashLoader", ^{
 
         context(@"Crashed last launch", ^{
             context(@"Disabled", ^{
-                beforeEach(^{
-                    crashLoader.enabled = NO;
-                });
                 it(@"Should not call KSCrash", ^{
-                    [[ksCrash shouldNot] receive:@selector(crashedLastLaunch)];
+                    [[ksCrash shouldNot] receive:@selector(previousTerminationReason)];
                     [crashLoader crashedLastLaunch];
                 });
                 it(@"Should return nil", ^{
@@ -408,21 +428,134 @@ describe(@"AMAKSCrashLoader", ^{
                 });
             });
             context(@"Enabled", ^{
-                beforeEach(^{
-                    crashLoader.enabled = YES;
-                });
-                it(@"Should return YES", ^{
-                    [ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(YES)];
+                it(@"Should return YES for a recorded fatal crash", ^{
+                    [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonCrash)];
+                    [crashLoader enableCrashLoader];
                     [[crashLoader.crashedLastLaunch should] equal:@YES];
                 });
-                it(@"Should return NO", ^{
-                    [ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(NO)];
+                for (NSNumber *reason in @[@(KSTerminationReasonClean), @(KSTerminationReasonUnexplained),
+                                           @(KSTerminationReasonMemoryLimit), @(KSTerminationReasonHang),
+                                           @(KSTerminationReasonFirstLaunch)]) {
+                    it([NSString stringWithFormat:@"Should return NO for non-crash termination %@", reason], ^{
+                        [ksCrash stub:@selector(previousTerminationReason)
+                            andReturn:theValue((KSTerminationReason)reason.integerValue)];
+                        [crashLoader enableCrashLoader];
+                        [[crashLoader.crashedLastLaunch should] equal:@NO];
+                    });
+                }
+            });
+        });
+
+        context(@"Upgrade from KSCrash 2.5", ^{
+            NSString *const legacyState = @"Data/CrashState.json";
+            NSString *const legacyCrash = @"{\"version\":1,\"crashedLastLaunch\":true}";
+            beforeEach(^{
+                [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonFirstLaunch)];
+            });
+
+            it(@"Should consume the previous fatal crash once and suppress duplicate unhandled detection", ^{
+                [[theValue(writeStoreFile(legacyState, legacyCrash)) should] beYes];
+                [crashLoader enableCrashLoader];
+                [[crashLoader.crashedLastLaunch should] equal:@YES];
+                [[unhandledCrashDetector shouldNot] receive:@selector(checkUnhandledCrash:)];
+                [crashLoader loadCrashReports];
+                [[theValue(storeFileExists(legacyState)) should] beNo];
+
+                AMAKSCrashLoader *next = [[AMAKSCrashLoader alloc] initWithUnhandledCrashDetector:unhandledCrashDetector
+                                                                                      transactor:transactor];
+                [next enableCrashLoader];
+                [[next.crashedLastLaunch should] equal:@NO];
+            });
+
+            it(@"Should ignore a legacy crash after a clean termination", ^{
+                [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonClean)];
+                [[theValue(writeStoreFile(legacyState, legacyCrash)) should] beYes];
+                [crashLoader enableCrashLoader];
+                [[crashLoader.crashedLastLaunch should] equal:@NO];
+                [[theValue(storeFileExists(legacyState)) should] beNo];
+            });
+
+            it(@"Should migrate a legacy crash on first launch after installation failed to complete", ^{
+                [ksCrash stub:@selector(installWithConfiguration:error:) withBlock:^id(__unused NSArray *params) {
+                    [[theValue(writeStoreFile(@"Data/last_run_id", [NSUUID UUID].UUIDString)) should] beYes];
+                    return theValue(NO);
+                }];
+                [[theValue(writeStoreFile(legacyState, legacyCrash)) should] beYes];
+                [crashLoader enableCrashLoader];
+                [[crashLoader.crashedLastLaunch should] equal:@NO];
+                [[theValue(storeFileExists(legacyState)) should] beYes];
+
+                [ksCrash stub:@selector(installWithConfiguration:error:) andReturn:theValue(YES)];
+                AMAKSCrashLoader *next = [[AMAKSCrashLoader alloc] initWithUnhandledCrashDetector:unhandledCrashDetector
+                                                                                      transactor:transactor];
+                [next enableCrashLoader];
+                [[next.crashedLastLaunch should] equal:@YES];
+                [[theValue(storeFileExists(legacyState)) should] beNo];
+            });
+
+            for (NSString *invalid in @[@"{", @"[]", @"{\"version\":2,\"crashedLastLaunch\":true}",
+                                        @"{\"version\":true,\"crashedLastLaunch\":true}",
+                                        @"{\"version\":1,\"crashedLastLaunch\":1}",
+                                        @"{\"version\":1,\"crashedLastLaunch\":false}"]) {
+                it([NSString stringWithFormat:@"Should ignore non-fatal or invalid legacy state: %@", invalid], ^{
+                    [[theValue(writeStoreFile(legacyState, invalid)) should] beYes];
+                    [crashLoader enableCrashLoader];
                     [[crashLoader.crashedLastLaunch should] equal:@NO];
                 });
+            }
+        });
+
+        context(@"Report store cleanup", ^{
+            it(@"Should remove the entire crashes directory after installing required monitoring", ^{
+                [crashLoader enableRequiredMonitoring];
+                [[theValue(writeStoreFile(@"Reports/OldName-report-0000000000000017.json", @"{}")) should] beYes];
+                [[theValue(writeStoreFile(@"Data/last_run_id", @"current")) should] beYes];
+                [[reportStore shouldNot] receive:@selector(deleteAllReports)];
+
+                [AMAKSCrashLoader purgeCrashesDirectory];
+
+                [[theValue([[NSFileManager defaultManager] fileExistsAtPath:storePath]) should] beNo];
+            });
+
+            it(@"Should remove the crashes directory even when no report store is available", ^{
+                [ksCrash stub:@selector(reportStore) andReturn:nil];
+                [[theValue(writeStoreFile(@"Reports/old.json", @"{}")) should] beYes];
+
+                [AMAKSCrashLoader purgeCrashesDirectory];
+
+                [[theValue([[NSFileManager defaultManager] fileExistsAtPath:storePath]) should] beNo];
+            });
+
+            it(@"Should preserve sidecars if the store still has a pending report", ^{
+                [crashLoader enableRequiredMonitoring];
+                [reportStore stub:@selector(reportIDs) andReturn:@[]];
+                [reportStore stub:@selector(reportCount) andReturn:theValue((NSInteger)1)];
+                [[reportStore shouldNot] receive:@selector(cleanupOrphanedRunSidecars)];
+                [crashLoader loadCrashReports];
+            });
+
+            it(@"Should not clean sidecars after a failed listing", ^{
+                [crashLoader enableRequiredMonitoring];
+                [reportStore stub:@selector(reportIDs) andReturn:nil];
+                [[reportStore shouldNot] receive:@selector(cleanupOrphanedRunSidecars)];
+                [crashLoader loadCrashReports];
+            });
+
+            it(@"Should clean orphaned runs even when a report under an old bundle name remains", ^{
+                NSString *report = @"Reports/OldName-report-0000000000000017.json";
+                [[theValue(writeStoreFile(report, @"{}")) should] beYes];
+                [crashLoader enableRequiredMonitoring];
+                [reportStore stub:@selector(reportIDs) andReturn:@[]];
+                [[reportStore should] receive:@selector(cleanupOrphanedRunSidecars)];
+                [crashLoader loadCrashReports];
+                [[theValue(storeFileExists(report)) should] beYes];
             });
         });
         
         context(@"ANR reporting", ^{
+            beforeEach(^{
+                [crashLoader enableRequiredMonitoring];
+            });
             
             afterEach(^{
                 [AMAKSCrashReportDecoder clearStubs];
@@ -499,8 +632,8 @@ describe(@"AMAKSCrashLoader", ^{
             };
 
             beforeEach(^{
-                [ksCrash stub:@selector(reportIDs) andReturn:[NSArray array]];
-                [ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(NO)];
+                [reportStore stub:@selector(reportIDs) andReturn:@[]];
+                [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonUnexplained)];
             });
 
             it(@"Should start detecting unhandled crashes on enable crash loading", ^{
@@ -510,12 +643,14 @@ describe(@"AMAKSCrashLoader", ^{
 
             it(@"Should check unhandled crashes if not exists crashes for previous launch and probably "
                    "unhandled crash detecting enabled", ^{
+                [crashLoader enableRequiredMonitoring];
                 [[unhandledCrashDetector should] receive:@selector(checkUnhandledCrash:)];
                 [crashLoader loadCrashReports];
             });
 
             it(@"Should not check unhandled crashes if exists crashes for previous launch", ^{
-                [ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(YES)];
+                [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonCrash)];
+                [crashLoader enableRequiredMonitoring];
                 [[unhandledCrashDetector shouldNot] receive:@selector(checkUnhandledCrash:)];
                 [crashLoader loadCrashReports];
             });
@@ -564,6 +699,7 @@ describe(@"AMAKSCrashLoader", ^{
             AMAKSCrashReportDecoder __block *decoder;
 
             beforeEach(^{
+                [crashLoader enableRequiredMonitoring];
                 crash = [AMADecodedCrash nullMock];
                 decoder = [AMAKSCrashReportDecoder nullMock];
                 [AMAKSCrashReportDecoder stub:@selector(alloc) andReturn:decoder];
@@ -605,7 +741,8 @@ describe(@"AMAKSCrashLoader", ^{
                 handler = [AMATestAssertionHandler new];
                 [handler beginAssertIgnoring];
 
-                [ksCrash stub:@selector(crashedLastLaunch) andReturn:theValue(YES)];
+                [ksCrash stub:@selector(previousTerminationReason) andReturn:theValue(KSTerminationReasonCrash)];
+                [crashLoader enableRequiredMonitoring];
                 [reportStore stub:@selector(deleteReportWithID:) withArguments:crashID];
                 [reportStore stub:@selector(reportIDs) andReturn:@[ crashID ]];
                 [reportStore stub:@selector(reportForID:) andReturn:nil];
@@ -638,6 +775,7 @@ describe(@"AMAKSCrashLoader", ^{
             __block AMACrashSafeTransactorRollbackBlock rollback;
 
             beforeEach(^{
+                [crashLoader enableRequiredMonitoring];
                 transaction = nil;
                 rollback = nil;
 
@@ -659,11 +797,6 @@ describe(@"AMAKSCrashLoader", ^{
 
             context(@"Crash report IDs loading", ^{
 
-                beforeEach(^{
-                    [ksCrash stub:@selector(reportIDs)];
-                    [ksCrash stub:@selector(deleteAllReports)];
-                });
-
                 it(@"Should load crash IDs within transaction", ^{
                     [crashLoader loadCrashReports];
                     [[reportStore should] receive:@selector(reportIDs)];
@@ -671,13 +804,17 @@ describe(@"AMAKSCrashLoader", ^{
                 });
 
                 it(@"Should remove crashes within rollback", ^{
+                    [[theValue(writeStoreFile(@"Data/last_run_id", @"current")) should] beYes];
+                    [[reportStore shouldNot] receive:@selector(reportIDs)];
+                    [[reportStore shouldNot] receive:@selector(cleanupOrphanedRunSidecars)];
                     [crashLoader loadCrashReports];
                     [[reportStore should] receive:@selector(deleteAllReports)];
                     rollback(@"context");
+                    [[theValue(storeFileExists(@"Data/last_run_id")) should] beYes];
                 });
 
                 it(@"Should not call crash IDs loading outside of transaction", ^{
-                    [[ksCrash shouldNot] receive:@selector(reportIDs)];
+                    [[reportStore shouldNot] receive:@selector(reportIDs)];
                     [crashLoader loadCrashReports];
                 });
             });
@@ -686,11 +823,6 @@ describe(@"AMAKSCrashLoader", ^{
 
                 NSArray *const reportIDs = @[ crashID ];
 
-                beforeEach(^{
-                    [ksCrash stub:@selector(reportForID:)];
-                    [ksCrash stub:@selector(deleteReportWithID:)];
-                });
-
                 it(@"Should remove last crash within rollback", ^{
                     [crashLoader handleCrashReports:reportIDs];
                     [[reportStore should] receive:@selector(deleteReportWithID:) withArguments:theValue(crashID.integerValue)];
@@ -698,18 +830,13 @@ describe(@"AMAKSCrashLoader", ^{
                 });
 
                 it(@"Should not call crash loading outside of transaction", ^{
-                    [[ksCrash shouldNot] receive:@selector(reportForID:)];
+                    [[reportStore shouldNot] receive:@selector(reportForID:)];
                     [crashLoader handleCrashReports:reportIDs];
                 });
             });
 
             context(@"Crash report IDs loading", ^{
                 NSArray *const reportIDs = @[ crashID ];
-                
-                beforeEach(^{
-                    [ksCrash stub:@selector(reportIDs)];
-                    [ksCrash stub:@selector(deleteAllReports)];
-                });
                 
                 it(@"Should receive report transaction name with report ID", ^{
                     NSString *const transactionName = [NSString stringWithFormat:@"ReportWithID_%lld", crashID.longLongValue];

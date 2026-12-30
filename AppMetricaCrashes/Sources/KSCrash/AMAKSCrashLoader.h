@@ -28,7 +28,6 @@ extern NSString *const kAMAApplicationNotRespondingCrashType;
 - (void)enableRequiredMonitoring;
 - (NSArray<AMADecodedCrash *> *)syncLoadCrashReports;
 
-+ (void)purgeRawCrashReport:(NSNumber *)reportID;
 + (void)purgeAllRawCrashReports;
 + (void)purgeCrashesDirectory;
 

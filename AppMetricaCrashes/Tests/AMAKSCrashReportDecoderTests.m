@@ -173,6 +173,13 @@ describe(@"AMAKSCrashReportDecoder", ^{
                 report[KSCrashField_Version] = @"3.3.0";
                 [[theBlock(^{ decodedCrash(root); }) shouldNot] raise];
             });
+
+            for (NSString *version in @[@"3.6.0", @"3.9.0"]) {
+                it([NSString stringWithFormat:@"Should decode a report with version %@", version], ^{
+                    report[KSCrashField_Version] = version;
+                    [[decodedCrash(root).info.version should] equal:version];
+                });
+            }
             
             it(@"Should not raise if version is one of the supported", ^{
                 [decoder stub:@selector(supportedVersionsConstaints) andReturn:@[ @"3.0", @"4.0" ]];
@@ -748,6 +755,102 @@ describe(@"AMAKSCrashReportDecoder", ^{
                 });
             });
             
+            context(@"3.9 exception backtraces", ^{
+                beforeEach(^{
+                    root[KSCrashField_Report][KSCrashField_Version] = @"3.9.0";
+                    crash[KSCrashField_Error][KSCrashField_Type] = KSCrashExcType_NSException;
+                    crash[KSCrashField_LastExceptionBacktrace] = @{
+                        KSCrashField_Contents: @[@{KSCrashField_InstructionAddr: @101,
+                                                   KSCrashField_SymbolName: @"throwSite"}]
+                    };
+                    crash[KSCrashField_Threads] = @[
+                        @{KSCrashField_Crashed: @NO, KSCrashField_Index: @0,
+                          KSCrashField_Backtrace: @{KSCrashField_Contents: @[@{KSCrashField_InstructionAddr: @201}]}},
+                        @{KSCrashField_Crashed: @YES, KSCrashField_Index: @1,
+                          KSCrashField_Registers: @{KSCrashField_Basic: @{@"pc": @301}},
+                          KSCrashField_Backtrace: @{KSCrashField_Contents: @[@{KSCrashField_InstructionAddr: @301}]}}
+                    ];
+                });
+
+                it(@"Should decode the throw site from a recorded KSCrash 2.6.1 NSException", ^{
+                    // Recorded by a fixture executable; instruction addresses are offsets within their images.
+                    NSURL *url = [AMAModuleBundleProvider.moduleBundle URLForResource:@"KSCrash-2.6.1-NSException"
+                                                                        withExtension:@"json"];
+                    NSData *data = url == nil ? nil : [NSData dataWithContentsOfURL:url];
+                    NSError *error = nil;
+                    NSDictionary *report = data == nil ? nil : [NSJSONSerialization JSONObjectWithData:data
+                                                                                               options:0
+                                                                                                 error:&error];
+                    [[report shouldNot] beNil];
+                    [[error should] beNil];
+
+                    AMADecodedCrash *result = decodedCrash(report);
+                    [[result.info.version should] equal:@"3.9.0"];
+                    NSArray *names = [result.crash.threads.firstObject.backtrace.frames valueForKey:@"symbolName"];
+                    [[names should] contain:@"fixtureRaiseObjC"];
+                    [[names shouldNot] contain:@"__handleUncaughtException"];
+                });
+
+                for (NSString *type in @[KSCrashExcType_NSException, KSCrashExcType_CPPException]) {
+                    it([NSString stringWithFormat:@"Should use the %@ origin only for the crashed thread", type], ^{
+                        crash[KSCrashField_Error][KSCrashField_Type] = type;
+                        AMADecodedCrash *result = decodedCrash(root);
+                        [[result.info.version should] equal:@"3.9.0"];
+                        NSArray<AMAThread *> *threads = result.crash.threads;
+                        [[threads[0].backtrace.frames.firstObject.instructionAddress should] equal:@201];
+                        [[threads[1].backtrace.frames.firstObject.symbolName should] equal:@"throwSite"];
+                        [[threads[1].backtrace.frames.firstObject.instructionAddress should] equal:@101];
+                        [[theValue(threads[1].registers.basic.firstObject.value) should] equal:@301];
+                    });
+                }
+
+                void (^expectThreadBacktrace)(void) = ^{
+                    [[decodedCrash(root).crash.threads[1].backtrace.frames.firstObject.instructionAddress should] equal:@301];
+                };
+
+                it(@"Should preserve the crashed thread backtrace for a signal", ^{
+                    crash[KSCrashField_Error][KSCrashField_Type] = KSCrashExcType_Signal;
+                    expectThreadBacktrace();
+                });
+
+                it(@"Should fall back when the exception backtrace is missing", ^{
+                    [crash removeObjectForKey:KSCrashField_LastExceptionBacktrace];
+                    expectThreadBacktrace();
+                });
+
+                for (id backtrace in @[NSNull.null, @{KSCrashField_Contents: NSNull.null}, @{KSCrashField_Contents: @[]}]) {
+                    it([NSString stringWithFormat:@"Should fall back for an invalid exception backtrace: %@", backtrace], ^{
+                        crash[KSCrashField_LastExceptionBacktrace] = backtrace;
+                        expectThreadBacktrace();
+                    });
+                }
+
+                for (id frame in @[NSNull.null, @{}, @{KSCrashField_InstructionAddr: @0},
+                                   @{KSCrashField_InstructionAddr: NSNull.null}]) {
+                    it([NSString stringWithFormat:@"Should fall back for an invalid exception frame: %@", frame], ^{
+                        crash[KSCrashField_LastExceptionBacktrace] = @{KSCrashField_Contents: @[frame]};
+                        expectThreadBacktrace();
+                    });
+                }
+
+                it(@"Should fall back when the last exception frame is missing its instruction address", ^{
+                    crash[KSCrashField_LastExceptionBacktrace] = @{
+                        KSCrashField_Contents: @[@{KSCrashField_InstructionAddr: @101},
+                                                 @{KSCrashField_SymbolName: @"partialFrame"}]
+                    };
+                    expectThreadBacktrace();
+                });
+
+                it(@"Should use the exception backtrace without symbolication", ^{
+                    crash[KSCrashField_LastExceptionBacktrace] = @{
+                        KSCrashField_Contents: @[@{KSCrashField_InstructionAddr: @101},
+                                                 @{KSCrashField_InstructionAddr: @102}]
+                    };
+                    NSArray *frames = decodedCrash(root).crash.threads[1].backtrace.frames;
+                    [[[frames valueForKey:@"instructionAddress"] should] equal:@[@101, @102]];
+                });
+            });
+
             context(@"Should decode threads", ^{
                 
                 NSArray *__block threads = nil;
